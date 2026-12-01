@@ -68,23 +68,20 @@ ol{margin:0;padding:0}table td,table th{padding:0}.c5{color:#0000ff;font-weight:
   box-shadow: 0px 0px 32px var(--morph-start, #ff6347);
 }
 
-/* Footer box: holds the 42 game's buttons. fortytwo.js shows/hides it by setting
-   display (flex when it has buttons, none when empty). */
-.footer {
-  position: fixed;
-  left: 50%;
-  bottom: 10px;
-  transform: translateX(-50%);
-  z-index: 9998;
-  box-sizing: border-box;
-  max-width: calc(100% - 20px);
+/* Header buttons for the 42 game (Scorecard, Game Table), just left of the color data
+   button. fortytwo.js shows/hides the controls by setting display (flex when it has
+   buttons, none when empty). */
+.titleBar__left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.titleBar__controls {
   flex-wrap: wrap;
-  justify-content: center;
+  justify-content: flex-end;
   align-items: center;
   gap: 12px;
-  padding: 8px 12px;
-  border: 1px solid lime; /* same outline as the nav buttons and logo box */
-  background-color: transparent;
 }
 
 /* Header and navigation */
@@ -110,7 +107,7 @@ ol{margin:0;padding:0}table td,table th{padding:0}.c5{color:#0000ff;font-weight:
   grid-column: 2;
 }
 
-.titleBar .button--colordata {
+.titleBar .titleBar__left {
   grid-column: 1;
   justify-self: end; /* sits right next to the logo box */
 }
@@ -1127,7 +1124,7 @@ ol{margin:0;padding:0}table td,table th{padding:0}.c5{color:#0000ff;font-weight:
     grid-row: 1;
     justify-self: center;
   }
-  .titleBar .button--colordata {
+  .titleBar .titleBar__left {
     grid-column: 1;
     grid-row: 2;
   }

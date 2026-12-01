@@ -154,7 +154,7 @@ function bringWindowToFrontWithLayering(window, windowType = 'general') {
     // For game windows (hand scoreboard, game table, history), manage their own layer
     if (windowType === 'game-window') {
         // Find the highest z-index among game windows
-        const gameWindows = document.querySelectorAll('.hand-scoreboard-window, .game-table-window, .ftModalContainer--scoreboard, .ftModalContainer--collectedTricks');
+        const gameWindows = document.querySelectorAll('.game-table-window, .ftModalContainer--scoreboard');
         let maxGameZIndex = 1000;
         
         gameWindows.forEach(gameWindow => {
@@ -171,653 +171,107 @@ function bringWindowToFrontWithLayering(window, windowType = 'general') {
     window.style.zIndex = getNextGameWindowZIndex();
 }
 
-// Hand Scoreboard Window Manager
-class HandScoreboardWindowManager {
+// Team panels: an "US" panel on the left and a "THEM" panel on the right of the page.
+// Each shows the hands that team has won (as tally marks in the header) and stacks
+// the tricks it has won this hand beneath the header, one row of four upright
+// dominoes per trick, in the order they were played.
+class TeamPanelManager {
     constructor(game) {
         this.game = game;
-        this.handScoreboardWindow = null;
-        this.isOpen = false;
+        this.panels = null;
+        // In a portrait window the panels sit side by side below the nav icons, whose
+        // position depends on the window size, so re-measure on resize/rotation
+        const relayout = () => requestAnimationFrame(() => this.layout());
+        window.addEventListener('resize', relayout);
+        window.addEventListener('orientationchange', relayout);
     }
     
-    createHandScoreboardWindow() {
-        // Remove existing window if any
-        if (this.handScoreboardWindow) {
-            this.handScoreboardWindow.remove();
-        }
-        
-        // Create the window container using ftModalContainer pattern
-        this.handScoreboardWindow = document.createElement('div');
-        this.handScoreboardWindow.className = 'ftModalContainer ftModalContainer--collectedTricks';
-        
-        // Generate random color for this window
-        const colors = ['#ff6b6b', '#4ecdc4', '#45b7d1', '#96ceb4', '#feca57', '#ff9ff3', '#54a0ff', '#5f27cd', '#00d2d3', '#ff9f43'];
-        const randomColor = colors[Math.floor(Math.random() * colors.length)];
-        
-        // Helper functions for color conversion
-        const hexToRgb = (hex) => {
-            const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
-            return result ? {
-                r: parseInt(result[1], 16),
-                g: parseInt(result[2], 16),
-                b: parseInt(result[3], 16)
-            } : null;
-        };
-        
-        const rgbToHex = (r, g, b) => {
-            return "#" + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
-        };
-        
-        const getComplementaryColor = (hex) => {
-            const rgb = hexToRgb(hex);
-            if (!rgb) return '#04c204'; // fallback to green
-            
-            // Calculate complementary color (opposite on color wheel)
-            const complementaryRgb = {
-                r: 255 - rgb.r,
-                g: 255 - rgb.g,
-                b: 255 - rgb.b
-            };
-            
-            return rgbToHex(complementaryRgb.r, complementaryRgb.g, complementaryRgb.b);
-        };
-        
-        const complementaryColor = getComplementaryColor(randomColor);
-        
-        // Store colors for later use when creating the aquaButton
-        this.handScoreboardWindow.dataset.boxShadowColor = randomColor;
-        this.handScoreboardWindow.dataset.aquaButtonColor = complementaryColor;
-        
-        // Apply box shadow to the window (like game table window)
-        this.handScoreboardWindow.style.boxShadow = `0px 0px 32px ${randomColor}`;
-        
-        // Position in center of screen
-        const viewportWidth = Math.max(document.documentElement.clientWidth || 0, window.innerWidth || 0, document.body.clientWidth || 0);
-        const viewportHeight = Math.max(document.documentElement.clientHeight || 0, window.innerHeight || 0, document.body.clientHeight || 0);
-        
-        const screenWidth = viewportWidth || 1200;
-        const screenHeight = viewportHeight || 800;
-        
-        const baseLeft = screenWidth / 2 - 300; // Center horizontally
-        const baseTop = screenHeight / 2 - 200; // Center vertically
-        
-        this.handScoreboardWindow.style.left = `${baseLeft}px`;
-        this.handScoreboardWindow.style.top = `${baseTop}px`;
-        this.handScoreboardWindow.style.zIndex = getNextGameWindowZIndex();
-        
-        // Create window content with header and close button using ftModalContainer pattern
-        this.handScoreboardWindow.innerHTML = `
-            <header class="ftModalHeader">
-                <div class="aquaButton aquaButton--scoreboard" style="background: ${this.handScoreboardWindow.dataset.aquaButtonColor}; box-shadow: 0px 5px 10px ${this.handScoreboardWindow.dataset.boxShadowColor};">×</div>
-                <h2 class="ftModalTitle">Collected Tricks - US: ${this.game.usHandPoints || 0} | THEM: ${this.game.themHandPoints || 0} | Bid to Beat: ${this.game.winningBid || 'None'}</h2>
-            </header>
-            <div class="ftModalInner">
-                <div class="collected-tricks-container">
-                    <!-- Content will be populated here -->
+    // Publish where the nav icons end (as --team-panel-top) for the portrait layout in the CSS
+    layout() {
+        if (!this.panels) return;
+        const nav = document.querySelector('.nav');
+        if (!nav) return;
+        const top = Math.ceil(nav.getBoundingClientRect().bottom + 10);
+        Object.values(this.panels).forEach(panel => panel.style.setProperty('--team-panel-top', `${top}px`));
+    }
+    
+    show() {
+        this.remove();
+        this.panels = {};
+        [['Us', 'US', 'left'], ['Them', 'THEM', 'right']].forEach(([team, label, side]) => {
+            const panel = document.createElement('div');
+            panel.className = `team-panel team-panel--${side}`;
+            panel.innerHTML = `
+                <div class="team-panel__header">
+                    <span class="team-panel__title">${label}</span>
+                    <img class="team-panel__tally" alt="" style="display: none;">
                 </div>
-            </div>
-        `;
-        
-        // Add close button event listener
-        const closeBtn = this.handScoreboardWindow.querySelector('.aquaButton--scoreboard');
-        if (closeBtn) {
-            closeBtn.addEventListener('click', (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                this.closeHandScoreboardWindow();
-            });
-            
-            closeBtn.addEventListener('touchstart', (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                this.closeHandScoreboardWindow();
-            });
-        }
-        
-        // Get reference to the container in the ftModalInner
-        const container = this.handScoreboardWindow.querySelector('.collected-tricks-container');
-        
-        // Determine team roles
-        const bidTeam = this.game.bidWinner ? 
-            (this.game.teams['Us'].some(p => this.game.formatPlayerNameWithRelationship(p) === this.game.bidWinner) ? 'Us' : 'Them') : null;
-        const setTeam = bidTeam ? (bidTeam === 'Us' ? 'Them' : 'Us') : null;
-        
-        // Create US team row
-        const usRow = document.createElement('div');
-        usRow.className = 'team-row';
-        
-        const usHeader = document.createElement('div');
-        usHeader.className = 'team-header';
-        let usRoleText = '';
-        if (bidTeam === 'Us') {
-            usRoleText = ' (Bid Winner)';
-        } else if (setTeam === 'Us') {
-            usRoleText = ' (Setter)';
-        }
-        usHeader.innerHTML = `US${usRoleText} - <span id="us-hand-points">${this.game.usHandPoints || 0}</span>`;
-        
-        const usTricks = document.createElement('div');
-        usTricks.id = 'us-tricks';
-        usTricks.className = 'team-tricks';
-        
-        usRow.appendChild(usHeader);
-        usRow.appendChild(usTricks);
-        
-        // Create THEM team row
-        const themRow = document.createElement('div');
-        themRow.className = 'team-row';
-        
-        const themHeader = document.createElement('div');
-        themHeader.className = 'team-header';
-        let themRoleText = '';
-        if (bidTeam === 'Them') {
-            themRoleText = ' (Bid Winner)';
-        } else if (setTeam === 'Them') {
-            themRoleText = ' (Setter)';
-        }
-        themHeader.innerHTML = `THEM${themRoleText} - <span id="them-hand-points">${this.game.themHandPoints || 0}</span>`;
-        
-        const themTricks = document.createElement('div');
-        themTricks.id = 'them-tricks';
-        themTricks.className = 'team-tricks';
-        
-        themRow.appendChild(themHeader);
-        themRow.appendChild(themTricks);
-        
-        container.appendChild(usRow);
-        container.appendChild(themRow);
-        
-        // Add to page
-        document.body.appendChild(this.handScoreboardWindow);
-        
-        // Make draggable using modal pattern
-        this.makeCollectedTricksModalDraggable();
-        
-        // Position window
-        this.handScoreboardWindow.style.left = '50px';
-        this.handScoreboardWindow.style.top = '100px';
-        
-        // Set state
-        this.isOpen = true;
-        
-        // Populate with current data
-        this.populateHandScoreboard();
-    }
-    
-    makeDraggable(window) {
-        let isDragging = false;
-        let startX, startY, startLeft, startTop;
-        
-        const handleMouseDown = (e) => {
-            // Don't start drag if clicking on interactive elements
-            if (e.target.closest('.aquaButton') || e.target.closest('input') || e.target.closest('button')) {
-                return;
-            }
-            
-            isDragging = true;
-            startX = e.clientX;
-            startY = e.clientY;
-            startLeft = parseInt(window.style.left) || 0;
-            startTop = parseInt(window.style.top) || 0;
-            
-            e.preventDefault();
-        };
-        
-        const handleMouseMove = (e) => {
-            if (!isDragging) return;
-            
-            const deltaX = e.clientX - startX;
-            const deltaY = e.clientY - startY;
-            
-            window.style.left = (startLeft + deltaX) + 'px';
-            window.style.top = (startTop + deltaY) + 'px';
-        };
-        
-        const handleMouseUp = () => {
-            isDragging = false;
-        };
-        
-        // Mouse events
-        window.addEventListener('mousedown', handleMouseDown);
-        document.addEventListener('mousemove', handleMouseMove);
-        document.addEventListener('mouseup', handleMouseUp);
-        
-        // Touch events for mobile
-        let touchStartTime = 0;
-        let touchStartX = 0;
-        let touchStartY = 0;
-        let hasMoved = false;
-        
-        const handleTouchStart = (e) => {
-            // Don't start dragging if touching a domino window or its content
-            if (e.target.closest('.domino-window, .domino-window-content')) {
-                return;
-            }
-            
-            if (e.target.closest('.aquaButton') || e.target.closest('input') || e.target.closest('button')) {
-                return;
-            }
-            
-            // Check if the touch is on a scrollable element
-            const scrollableElement = e.target.closest('.hand-scoreboard-content');
-            if (scrollableElement) {
-                // Allow scrolling on scrollable content - don't prevent default
-                return;
-            }
-            
-            touchStartTime = Date.now();
-            touchStartX = e.touches[0].clientX;
-            touchStartY = e.touches[0].clientY;
-            hasMoved = false;
-            
-            startX = e.touches[0].clientX;
-            startY = e.touches[0].clientY;
-            startLeft = parseInt(window.style.left) || 0;
-            startTop = parseInt(window.style.top) || 0;
-            
-            e.preventDefault();
-        };
-        
-        const handleTouchMove = (e) => {
-            // Don't handle touchmove if touching a domino window
-            if (e.target.closest('.domino-window, .domino-window-content')) {
-                return;
-            }
-            
-            if (e.target.closest('.aquaButton') || e.target.closest('input') || e.target.closest('button')) {
-                return;
-            }
-            
-            // Check if the touch is on a scrollable element
-            const scrollableElement = e.target.closest('.hand-scoreboard-content');
-            if (scrollableElement) {
-                // Allow scrolling on scrollable content - don't prevent default
-                return;
-            }
-            
-            const deltaX = Math.abs(e.touches[0].clientX - touchStartX);
-            const deltaY = Math.abs(e.touches[0].clientY - touchStartY);
-            
-            // If moved more than 5px, consider it a drag
-            if (deltaX > 5 || deltaY > 5) {
-                hasMoved = true;
-                isDragging = true;
-            }
-            
-            if (isDragging) {
-                const moveDeltaX = e.touches[0].clientX - startX;
-                const moveDeltaY = e.touches[0].clientY - startY;
-            
-                window.style.left = (startLeft + moveDeltaX) + 'px';
-                window.style.top = (startTop + moveDeltaY) + 'px';
-            }
-            
-            e.preventDefault();
-        };
-        
-        const handleTouchEnd = (e) => {
-            // Don't handle touchend if touching a domino window
-            if (e.target.closest('.domino-window, .domino-window-content')) {
-                return;
-            }
-            
-            // Check if the touch is on a scrollable element
-            const scrollableElement = e.target.closest('.hand-scoreboard-content');
-            if (scrollableElement) {
-                // Allow scrolling on scrollable content
-                return;
-            }
-            
-            const touchDuration = Date.now() - touchStartTime;
-            
-            // If it was a short tap (less than 200ms) and didn't move much, bring to front
-            if (touchDuration < 200 && !hasMoved) {
-                bringWindowToFrontWithLayering(window, 'game-window');
-            }
-            
-            isDragging = false;
-            hasMoved = false;
-        };
-        
-        window.addEventListener('touchstart', handleTouchStart, { passive: false });
-        window.addEventListener('touchmove', handleTouchMove, { passive: false });
-        window.addEventListener('touchend', handleTouchEnd);
-        
-        // Bring to front on click
-        window.addEventListener('click', () => {
-            bringWindowToFrontWithLayering(window, 'game-window');
+                <div class="team-panel__status"></div>
+                <div class="team-panel__tricks"></div>
+            `;
+            document.body.appendChild(panel);
+            this.panels[team] = panel;
         });
+        this.layout();
+        this.update();
     }
     
-    closeHandScoreboardWindow() {
-        if (this.handScoreboardWindow) {
-            this.handScoreboardWindow.remove();
-            this.handScoreboardWindow = null;
-            this.isOpen = false;
+    remove() {
+        if (this.panels) {
+            Object.values(this.panels).forEach(panel => panel.remove());
+            this.panels = null;
         }
-        this.addReopenButton();
     }
     
-    addReopenButton() {
-        let container = document.getElementById('window-controls-container');
-        if (!container) {
-            container = document.createElement('div');
-            container.id = 'window-controls-container';
-            container.className = 'window-controls-container';
-            document.body.appendChild(container);
-        }
-        // Remove existing reopen button if any
-        const existingButton = container.querySelector('.hand-scoreboard-reopen-btn');
-        if (existingButton) {
-            existingButton.remove();
-        }
-        // Create new reopen button
-        const reopenButton = document.createElement('button');
-        reopenButton.className = 'hand-scoreboard-reopen-btn';
-        reopenButton.textContent = 'Collected Tricks';
-        reopenButton.style.cursor = 'pointer';
-        reopenButton.style.pointerEvents = 'auto';
-        // Add click event listener
-        const self = this;
-        reopenButton.addEventListener('click', function(e) {
-            e.preventDefault();
-            e.stopPropagation();
-            self.reopenHandScoreboardWindow();
-        });
-        // Add touch event listener for mobile
-        reopenButton.addEventListener('touchstart', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-        });
-        reopenButton.addEventListener('touchend', function(e) {
-            e.preventDefault();
-            e.stopPropagation();
-            self.reopenHandScoreboardWindow();
-        });
-        container.appendChild(reopenButton);
-        container.style.display = 'flex';
-    }
-    
-    reopenHandScoreboardWindow() {
-        this.createHandScoreboardWindow();
+    update() {
+        if (!this.panels) return;
+        const game = this.game;
+        const bidTeam = game.bidWinner
+            ? (game.teams['Us'].some(p => game.formatPlayerNameWithRelationship(p) === game.bidWinner) ? 'Us' : 'Them')
+            : null;
         
-        // Remove reopen button
-        const reopenButton = document.querySelector('.hand-scoreboard-reopen-btn');
-        if (reopenButton) {
-            reopenButton.remove();
-        }
-        
-        // Hide container if no buttons remain
-        this.updateButtonContainerVisibility();
-    }
-    
-    populateHandScoreboard() {
-        // Clear previous scoreboard
-        const usTricks = document.getElementById('us-tricks');
-        const themTricks = document.getElementById('them-tricks');
-        
-        if (usTricks) usTricks.innerHTML = '';
-        if (themTricks) themTricks.innerHTML = '';
-        
-        // Helper function to get full player name with relationship (same as game table and scorecard)
-        const getFullPlayerName = (playerIdx) => {
-            const player = this.game.players[playerIdx];
-            const relationship = this.game.getPlayerRelationship(playerIdx);
-            return `${player.name} (${relationship})`;
-        };
-        
-        // Helper function to create hand display for a set of tricks
-        const createHandDisplay = (tricksData, teamName) => {
-            if (tricksData.length === 0) {
-                return '<p>No tricks collected yet.</p>';
+        ['Us', 'Them'].forEach((team, teamIdx) => {
+            const panel = this.panels[team];
+            
+            // Tally marks for hands won: ALL 1.png ... ALL 7.png
+            const wins = Math.min(game.scores[teamIdx], 7);
+            const tally = panel.querySelector('.team-panel__tally');
+            if (wins > 0) {
+                tally.src = `assets/img/ALL%20${wins}.png`;
+                tally.style.display = '';
+            } else {
+                tally.style.display = 'none';
             }
             
-            // Create the header row with play numbers
-            let display = '<div class="hand-display-header">';
-            display += '<span class="player-label">Player</span>';
-            for (let i = 1; i <= tricksData.length; i++) {
-                display += `<span class="play-number">[   ${i}   ]</span>`;
+            // Bid role and points for the hand in progress
+            const handPoints = teamIdx === 0 ? game.usHandPoints : game.themHandPoints;
+            let status = '';
+            if (bidTeam) {
+                status = `${bidTeam === team ? `Bid ${game.winningBid}` : 'Setting'} · ${handPoints || 0} pts`;
             }
-            display += '</div>';
+            panel.querySelector('.team-panel__status').textContent = status;
             
-            // Create a row for each player showing their dominoes in play order
-            this.game.players.forEach((player, playerIndex) => {
-                const playerName = getFullPlayerName(playerIndex);
-                
-                display += '<div class="hand-display-row">';
-                display += `<span class="player-name">${playerName}:</span>`;
-                
-                // Find all plays by this player in these tricks
-                const playerPlays = [];
-                tricksData.forEach(trick => {
-                    trick.playerPlays.forEach(play => {
-                        if (play.playerIdx === playerIndex) {
-                            playerPlays.push({
-                                domino: play.domino,
-                                trickNum: trick.trickNum
-                            });
-                        }
-                    });
+            // One row per trick won, four upright dominoes in play order
+            const tricksEl = panel.querySelector('.team-panel__tricks');
+            tricksEl.innerHTML = '';
+            game.currentHandTricks.filter(t => t.team === team).forEach(trick => {
+                const row = document.createElement('div');
+                row.className = 'team-panel__trick';
+                trick.playerPlays.forEach(play => {
+                    const mod = play.domino.modulate(game.trump, null);
+                    const key = `${mod[0]}-${mod[1]}`;
+                    const cell = document.createElement('span');
+                    cell.className = 'team-panel__domino';
+                    const img = document.createElement('img');
+                    img.src = `assets/img/dominoes/${key}.png`;
+                    img.alt = key;
+                    cell.appendChild(img);
+                    row.appendChild(cell);
                 });
-                
-                // Sort plays by trick number to get chronological order
-                playerPlays.sort((a, b) => a.trickNum - b.trickNum);
-                
-                // Display dominoes in play order
-                for (let i = 0; i < tricksData.length; i++) {
-                    if (i < playerPlays.length) {
-                        const play = playerPlays[i];
-                        const mod = play.domino.modulate(this.game.trump, null);
-                const dominoKey = `${mod[0]}-${mod[1]}`;
-                        display += `<span class="domino-display"><img src="assets/img/dominoes/${dominoKey}.png" alt="${dominoKey}" class="domino-small" style="transform: none;" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline';"><span class="domino-fallback" style="display:none;">[ ${dominoKey} ]</span></span>`;
-                    } else {
-                        display += '<span class="domino-display">[     ]</span>';
-                    }
-                }
-                
-                display += '</div>';
+                tricksEl.appendChild(row);
             });
-            
-            return display;
-        };
-        
-        // Group tricks by team
-        const usTricksData = this.game.currentHandTricks.filter(t => t.team === 'Us');
-        const themTricksData = this.game.currentHandTricks.filter(t => t.team === 'Them');
-        
-        // Display US tricks
-        if (usTricks) {
-            usTricks.innerHTML = createHandDisplay(usTricksData, 'Us');
-        }
-        
-        // Display THEM tricks
-        if (themTricks) {
-            themTricks.innerHTML = createHandDisplay(themTricksData, 'Them');
-        }
-        
-        // Update points
-        const usPointsElement = document.getElementById('us-hand-points');
-        const themPointsElement = document.getElementById('them-hand-points');
-        
-        if (usPointsElement) usPointsElement.textContent = this.game.usHandPoints || 0;
-        if (themPointsElement) themPointsElement.textContent = this.game.themHandPoints || 0;
-        
-        // Update main header title with current scores and bid information
-        const ftModalTitle = this.handScoreboardWindow.querySelector('.ftModalTitle');
-        if (ftModalTitle) {
-            ftModalTitle.textContent = `Collected Tricks - US: ${this.game.usHandPoints || 0} | THEM: ${this.game.themHandPoints || 0} | Bid to Beat: ${this.game.winningBid || 'None'}`;
-        }
-        
-        // Update team headers with roles
-        const usHeader = this.handScoreboardWindow.querySelector('.team-row:first-child .team-header');
-        const themHeader = this.handScoreboardWindow.querySelector('.team-row:last-child .team-header');
-        
-        if (usHeader && themHeader) {
-            // Determine team roles
-            const bidTeam = this.game.bidWinner ? 
-                (this.game.teams['Us'].some(p => this.game.formatPlayerNameWithRelationship(p) === this.game.bidWinner) ? 'Us' : 'Them') : null;
-            const setTeam = bidTeam ? (bidTeam === 'Us' ? 'Them' : 'Us') : null;
-            
-            // Update US header
-            let usRoleText = '';
-            if (bidTeam === 'Us') {
-                usRoleText = ' (Bid Winner)';
-            } else if (setTeam === 'Us') {
-                usRoleText = ' (Setter)';
-            }
-            usHeader.innerHTML = `US${usRoleText} - <span id="us-hand-points">${this.game.usHandPoints || 0}</span>`;
-            
-            // Update THEM header
-            let themRoleText = '';
-            if (bidTeam === 'Them') {
-                themRoleText = ' (Bid Winner)';
-            } else if (setTeam === 'Them') {
-                themRoleText = ' (Setter)';
-            }
-            themHeader.innerHTML = `THEM${themRoleText} - <span id="them-hand-points">${this.game.themHandPoints || 0}</span>`;
-        }
-    }
-    
-    makeCollectedTricksModalDraggable() {
-        let isDragging = false;
-        let startX, startY, startLeft, startTop;
-        
-        const handleMouseDown = (e) => {
-            // Don't start drag if clicking on interactive elements
-            if (e.target.closest('.aquaButton') || e.target.closest('input') || e.target.closest('button')) {
-                return;
-            }
-            
-            isDragging = true;
-            startX = e.clientX;
-            startY = e.clientY;
-            startLeft = parseInt(this.handScoreboardWindow.style.left) || 0;
-            startTop = parseInt(this.handScoreboardWindow.style.top) || 0;
-            
-            e.preventDefault();
-        };
-        
-        const handleMouseMove = (e) => {
-            if (!isDragging) return;
-            
-            const deltaX = e.clientX - startX;
-            const deltaY = e.clientY - startY;
-            
-            this.handScoreboardWindow.style.left = (startLeft + deltaX) + 'px';
-            this.handScoreboardWindow.style.top = (startTop + deltaY) + 'px';
-        };
-        
-        const handleMouseUp = () => {
-            isDragging = false;
-        };
-        
-        // Mouse events
-        this.handScoreboardWindow.addEventListener('mousedown', handleMouseDown);
-        document.addEventListener('mousemove', handleMouseMove);
-        document.addEventListener('mouseup', handleMouseUp);
-        
-        // Touch events for mobile
-        let touchStartTime = 0;
-        let touchStartX = 0;
-        let touchStartY = 0;
-        let hasMoved = false;
-        
-        const handleTouchStart = (e) => {
-            if (e.target.closest('.aquaButton') || e.target.closest('input') || e.target.closest('button')) {
-                return;
-            }
-            
-            // Check if the touch is on a scrollable element
-            const scrollableElement = e.target.closest('.ftModalInner');
-            if (scrollableElement) {
-                // Allow scrolling on scrollable content - don't prevent default
-                return;
-            }
-            
-            touchStartTime = Date.now();
-            touchStartX = e.touches[0].clientX;
-            touchStartY = e.touches[0].clientY;
-            hasMoved = false;
-            
-            startX = e.touches[0].clientX;
-            startY = e.touches[0].clientY;
-            startLeft = parseInt(this.handScoreboardWindow.style.left) || 0;
-            startTop = parseInt(this.handScoreboardWindow.style.top) || 0;
-            
-            e.preventDefault();
-        };
-        
-        const handleTouchMove = (e) => {
-            // Check if the touch is on a scrollable element
-            const scrollableElement = e.target.closest('.ftModalInner');
-            if (scrollableElement) {
-                // Allow scrolling on scrollable content - don't prevent default
-                return;
-            }
-            
-            const deltaX = Math.abs(e.touches[0].clientX - touchStartX);
-            const deltaY = Math.abs(e.touches[0].clientY - touchStartY);
-            
-            // If moved more than 5px, consider it a drag
-            if (deltaX > 5 || deltaY > 5) {
-                hasMoved = true;
-                isDragging = true;
-            }
-            
-            if (isDragging) {
-                const moveDeltaX = e.touches[0].clientX - startX;
-                const moveDeltaY = e.touches[0].clientY - startY;
-                
-                this.handScoreboardWindow.style.left = (startLeft + moveDeltaX) + 'px';
-                this.handScoreboardWindow.style.top = (startTop + moveDeltaY) + 'px';
-            }
-            
-            e.preventDefault();
-        };
-        
-        const handleTouchEnd = (e) => {
-            // Check if the touch is on a scrollable element
-            const scrollableElement = e.target.closest('.ftModalInner');
-            if (scrollableElement) {
-                // Allow scrolling on scrollable content
-                return;
-            }
-            
-            const touchDuration = Date.now() - touchStartTime;
-            
-            // If it was a short tap (less than 200ms) and didn't move much, bring to front
-            if (touchDuration < 200 && !hasMoved) {
-                bringWindowToFrontWithLayering(this.handScoreboardWindow, 'game-window');
-            }
-            
-            isDragging = false;
-            hasMoved = false;
-        };
-        
-        this.handScoreboardWindow.addEventListener('touchstart', handleTouchStart, { passive: false });
-        this.handScoreboardWindow.addEventListener('touchmove', handleTouchMove, { passive: false });
-        this.handScoreboardWindow.addEventListener('touchend', handleTouchEnd);
-        
-        // Bring to front on click and touch
-        this.handScoreboardWindow.addEventListener('click', () => {
-            bringWindowToFrontWithLayering(this.handScoreboardWindow, 'game-window');
+            tricksEl.scrollTop = tricksEl.scrollHeight;
         });
-    }
-    
-    updateButtonContainerVisibility() {
-        let container = document.getElementById('window-controls-container');
-        if (!container) {
-            container = document.createElement('div');
-            container.id = 'window-controls-container';
-            container.className = 'window-controls-container';
-            document.body.appendChild(container);
-        }
-        
-        const buttons = container.querySelectorAll('button');
-        if (buttons.length === 0) {
-            container.style.display = 'none';
-        } else {
-            container.style.display = 'flex';
-        }
     }
 }
 
@@ -2195,6 +1649,15 @@ const PlayerRole = {
 // domino: the first domino led sets the suit, the highest domino of that suit wins, and a double is
 // the top of its own suit. The sentinel is a string so it never equals (or is included in) any
 // domino's numeric ends, which keeps isTrump() false for every domino.
+// How long the "Game Over" result stays up before the page resets to its unopened state
+const GAME_OVER_RESET_DELAY_MS = 5000;
+
+// The Play 42 button on the main page is hidden while a game is open
+function setLauncherVisible(visible) {
+    const launcher = document.querySelector('.button--fortytwo');
+    if (launcher) launcher.style.display = visible ? '' : 'none';
+}
+
 const NO_TRUMP = 'none';
 
 // Display text for a trump choice (a suit number or NO_TRUMP)
@@ -4605,7 +4068,7 @@ class Game {
         
         // Initialize window managers
         this.gameTableManager = new GameTableWindowManager(this);
-        this.handScoreboardManager = new HandScoreboardWindowManager(this);
+        this.teamPanels = new TeamPanelManager(this);
         
         // Bind event listeners
         this.bindEventListeners();
@@ -4762,13 +4225,13 @@ class Game {
         const scorecardThemScore = document.getElementById('scorecard-them-score');
         if (scorecardUsScore) scorecardUsScore.textContent = this.scores[0];
         if (scorecardThemScore) scorecardThemScore.textContent = this.scores[1];
+        
+        // Tally marks in the team panel headers
+        this.updateTeamPanels();
     }
     
-    updateHandScoreboard() {
-        // Update the hand scoreboard window if it exists and is open
-        if (this.handScoreboardManager && this.handScoreboardManager.isOpen) {
-            this.handScoreboardManager.populateHandScoreboard();
-        }
+    updateTeamPanels() {
+        if (this.teamPanels) this.teamPanels.update();
     }
     
     showPlayNextTrickButton() {
@@ -4815,11 +4278,7 @@ class Game {
     
     addTrickToScoreboard(trickData) {
         this.currentHandTricks.push(trickData);
-        
-        // Update the hand scoreboard window if it exists and is open
-        if (this.handScoreboardManager && this.handScoreboardManager.isOpen) {
-            this.handScoreboardManager.populateHandScoreboard();
-        }
+        this.updateTeamPanels();
     }
     
     addHistoryButton() {
@@ -4926,8 +4385,8 @@ class Game {
             staleReopenButton.remove();
         }
         
-        // Add hand scoreboard reopen button (window will be created when button is clicked)
-        this.handScoreboardManager.addReopenButton();
+        // Show the US (left) and THEM (right) panels for the length of the game
+        this.teamPanels.show();
         
         // Add history button (independent of game table state)
         this.addHistoryButton();
@@ -5045,12 +4504,8 @@ class Game {
         }
 
         // Vertical: a single row sits low; two rows start higher and run downward.
-        // The footer box (the game's buttons) is kept clear along the bottom edge.
-        const footerEl = document.getElementById('window-controls-container');
-        const footerReserve = (footerEl && footerEl.offsetHeight > 0)
-            ? footerEl.offsetHeight + 20   // its height + 10px off the edge + 10px gap
-            : 70;                          // not shown yet: the buttons are about to appear
-        const usableHeight = screenHeight - footerReserve;
+        // Keep a small margin along the bottom edge (the game's buttons now live in the header)
+        const usableHeight = screenHeight - 20;
         const blockHeight = rowCount * dominoHeight + (rowCount - 1) * rowGap;
         let startTop;
         if (rowCount === 1) {
@@ -5918,7 +5373,7 @@ class Game {
         console.log('Bid winner is human:', this.players[bidWinnerIdx].isHuman);
         
         this.showElement(this.handScoreboard);
-        this.updateHandScoreboard();
+        this.updateTeamPanels();
         
         // Update game table player order for trick phase
         if (this.gameTableManager) {
@@ -6280,26 +5735,56 @@ class Game {
             Overall score: Us ${this.scores[0]} - Them ${this.scores[1]}`);
         
         // Check for game over
-        if (this.scores[0] >= 7) {
+        if (this.scores[0] >= 7 || this.scores[1] >= 7) {
+            const winner = this.scores[0] >= 7 ? 'Us' : 'Them';
             this.gameOver = true;
-            this.updateStatus("Game Over! Team Us wins the game!");
-            setTimeout(() => {
-                if (confirm("Game completed! Start a new game?")) {
-                    this.startNewGame();
-                }
-            }, 3000);
-        } else if (this.scores[1] >= 7) {
-            this.gameOver = true;
-            this.updateStatus("Game Over! Team Them wins the game!");
-            setTimeout(() => {
-                if (confirm("Game completed! Start a new game?")) {
-                    this.startNewGame();
-                }
-            }, 3000);
+            this.updateStatus(`Game Over! Team ${winner} wins the game!`);
+            this.showGameOverHeader(winner);
+            // Give the player a moment to see the result, then put the page back to
+            // its unopened state (Play 42 button visible again)
+            setTimeout(() => this.endGameAndReset(), GAME_OVER_RESET_DELAY_MS);
         } else {
             // Show shuffle next hand button instead of automatically starting
             this.showShuffleNextHandButton();
         }
+    }
+    
+    showGameOverHeader(winner) {
+        const titleElement = this.gameTableManager?.gameTableWindow?.querySelector('.game-table-title');
+        if (titleElement) {
+            titleElement.textContent = `Game Over -- Team ${winner} wins the game!`;
+        }
+    }
+    
+    // Tear down everything the game put on the page and bring back the Play 42 button
+    endGameAndReset() {
+        this.clearDominoWindows();
+        
+        const tableManager = this.gameTableManager;
+        if (tableManager) {
+            tableManager.stopBirdAudio();
+            if (tableManager.gameTableWindow) {
+                tableManager.gameTableWindow.remove();
+                tableManager.gameTableWindow = null;
+            }
+            tableManager.isOpen = false;
+        }
+        
+        if (this.teamPanels) this.teamPanels.remove();
+        
+        if (this.scoreboardHistoryModal) {
+            this.scoreboardHistoryModal.remove();
+            this.scoreboardHistoryModal = null;
+            this.historyContent = null;
+        }
+        
+        // Remove the floating buttons (Game Table, Scorecard)
+        document.querySelectorAll('.game-table-reopen-btn, .history-btn')
+            .forEach(button => button.remove());
+        const controls = document.getElementById('window-controls-container');
+        if (controls) controls.style.display = 'none';
+        
+        setLauncherVisible(true);
     }
     
     startNewHand() {
@@ -6351,8 +5836,10 @@ class Game {
         // Reset game table header to bidding mode
         this.resetGameTableHeader();
         
-        // Add hand scoreboard reopen button for new hand (window will be created when button is clicked)
-        this.handScoreboardManager.addReopenButton();
+        // Empty the team panels for the new hand (the previous bid no longer applies)
+        this.bidWinner = null;
+        this.winningBid = null;
+        this.updateTeamPanels();
         
         // Ensure history button is available (independent of game table state)
         this.addHistoryButton();
@@ -6918,6 +6405,7 @@ window.Fortytwo = {
             return;
         }
         game.startNewGame();
+        setLauncherVisible(false);
     }
 };
 

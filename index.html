@@ -38,12 +38,17 @@
   <div class="mainContainer">
     <!-- Title Bar -->
     <div class="titleBar">
-      <div
-        class="button--colordata"
-        role="button"
-        title="Color data"
-        aria-label="Color data"
-      ></div>
+      <div class="titleBar__left">
+        <!-- The 42 game puts its buttons here (Scorecard, Game Table), to the left of
+             the color data button. It stays hidden until the game adds a button. -->
+        <div class="titleBar__controls" id="window-controls-container" style="display: none"></div>
+        <div
+          class="button--colordata"
+          role="button"
+          title="Color data"
+          aria-label="Color data"
+        ></div>
+      </div>
       <div class="logoContainer">
         <div class="logoContainer__inner">
           LAND BUOY
@@ -409,10 +414,6 @@
     </div>
 
   </div>
-
-  <!-- Footer box: the 42 game puts its buttons here (Collected Tricks, Scorecard,
-       Game Table). It stays hidden until the game adds a button. -->
-  <div class="footer" id="window-controls-container" style="display: none"></div>
 
   <script type="text/javascript" src="assets/js/scripts.js"></script>
   <script type="text/javascript" src="assets/js/hausaufgabe.js"></script>
