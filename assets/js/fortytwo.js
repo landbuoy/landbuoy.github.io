@@ -1011,10 +1011,12 @@ class GameTableWindowManager {
     updateGameTableHeader(trumpSuit, currentSuit = null) {
         const titleElement = this.gameTableWindow?.querySelector('.game-table-title');
         if (titleElement) {
+            // trumpSuit is display text: "4's" for a suit, or "No Trumps"
+            const trumpText = trumpSuit === trumpLabel(NO_TRUMP) ? trumpSuit : `Trumps: ${trumpSuit}`;
             if (trumpSuit && currentSuit !== null) {
-                titleElement.textContent = `Trumps: ${trumpSuit} -- Follow Suit: ${currentSuit}'s`;
+                titleElement.textContent = `${trumpText} -- Follow Suit: ${currentSuit}'s`;
             } else if (trumpSuit) {
-                titleElement.textContent = `Trumps: ${trumpSuit}`;
+                titleElement.textContent = trumpText;
             } else {
                 titleElement.textContent = 'Game Table';
             }
@@ -1196,7 +1198,7 @@ class GameTableWindowManager {
                                     <button id="player-submit-bid-0" class="player-submit-bid-btn">Submit</button>
                                 </div>
                                 <div class="player-trump-selection-area" id="player-trump-selection-0" style="display: none;">
-                                    <label>Select a trump suit:</label>
+                                    <label>Select a trump suit (or play with no trumps):</label>
                                     <div class="player-trump-selector">
                                         <div class="player-trump-option" data-trump="0">0 (Blanks)</div>
                                         <div class="player-trump-option" data-trump="1">1</div>
@@ -1205,6 +1207,7 @@ class GameTableWindowManager {
                                         <div class="player-trump-option" data-trump="4">4</div>
                                         <div class="player-trump-option" data-trump="5">5</div>
                                         <div class="player-trump-option" data-trump="6">6</div>
+                                        <div class="player-trump-option player-trump-option--none" data-trump="none">No Trumps</div>
                                     </div>
                                     <button id="player-confirm-trump-0" class="player-confirm-trump-btn">Confirm Trump</button>
                                 </div>
@@ -1548,7 +1551,7 @@ class GameTableWindowManager {
         // Restore trump suit and current suit in header if a hand is in progress
         if (this.game.trump !== null && this.game.trump !== undefined) {
             const currentSuit = this.game.currentTrick?.currentSuit;
-            this.updateGameTableHeader(`${this.game.trump}'s`, currentSuit);
+            this.updateGameTableHeader(trumpLabel(this.game.trump), currentSuit);
         }
         
         // Restore any current domino displays
@@ -2037,13 +2040,13 @@ class GameTableWindowManager {
             return;
         }
         
-        const trump = parseInt(selectedTrump.dataset.trump);
+        const trump = selectedTrump.dataset.trump === 'none' ? NO_TRUMP : parseInt(selectedTrump.dataset.trump);
         
         // Hide trump selection
         this.hideTrumpSelection(playerIndex);
         
         // Add confirmation message
-        this.addPlayerMessage(playerIndex, `Selected trump: ${trump}'s`, 'action');
+        this.addPlayerMessage(playerIndex, trump === NO_TRUMP ? 'Selected: No Trumps' : `Selected trump: ${trump}'s`, 'action');
         
         // Process the trump selection through the game
         this.game.setTrumpAndStartHand(trump);
@@ -2188,8 +2191,21 @@ const PlayerRole = {
     SETTER2: 'SETTER2'      // Second opponent trying to prevent bid
 };
 
+// "No Trumps": the bid winner may decline to name a trump suit. Every domino is then an ordinary
+// domino: the first domino led sets the suit, the highest domino of that suit wins, and a double is
+// the top of its own suit. The sentinel is a string so it never equals (or is included in) any
+// domino's numeric ends, which keeps isTrump() false for every domino.
+const NO_TRUMP = 'none';
+
+// Display text for a trump choice (a suit number or NO_TRUMP)
+function trumpLabel(trump) {
+    return trump === NO_TRUMP ? 'No Trumps' : `${trump}'s`;
+}
+
 // Bidding model constants (see Player.estimateBidPoints / Game.makeAIBid)
 const BID_MIN = 30;                       // lowest legal bid; also what a stuck dealer gets
+const BID_NO_TRUMP_MARGIN = 0.5;          // points no trumps must beat the best trump suit by
+const BID_NO_TRUMP_MIN_DOUBLES = 3;       // a no-trumps hand needs at least this many doubles
 const BID_POINT_SCALE = 1.12;             // calibration: about 1 in 3 random hands is worth a bid of 30+
 const BID_DEFAULT_PARTNER_POINTS = 10;    // partner's expected points when we know nothing about them
 const BID_PARTNER_PASSED_POINTS = 4;      // partner passed: probably a weak hand
@@ -2379,19 +2395,23 @@ class TrickState {
 function shuffleArray(array) {
     const shuffled = [...array];
     
-    // Seed the random number generator with current time
-    const seed = Date.now() + Math.random();
-    let seedValue = seed;
-    
-    // Simple but effective seeded random number generator
-    function seededRandom() {
-        seedValue = (seedValue * 9301 + 49297) % 233280;
-        return seedValue / 233280;
+    // Random integer in [0, max) with no modulo bias. Uses the browser's cryptographic
+    // generator when available, otherwise Math.random.
+    function randomInt(max) {
+        if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+            const buf = new Uint32Array(1);
+            const limit = Math.floor(0x100000000 / max) * max; // reject values that would skew the result
+            do {
+                crypto.getRandomValues(buf);
+            } while (buf[0] >= limit);
+            return buf[0] % max;
+        }
+        return Math.floor(Math.random() * max);
     }
     
-    // Use seeded random for shuffling
+    // Fisher-Yates: every ordering is equally likely
     for (let i = shuffled.length - 1; i > 0; i--) {
-        const j = Math.floor(seededRandom() * (i + 1));
+        const j = randomInt(i + 1);
         [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
     }
     
@@ -2643,8 +2663,80 @@ class Player {
         };
     }
     
+    // Same idea as estimateBidPoints, but for playing with no trumps. Nothing can be ruffed, so a
+    // domino wins its trick only if nothing higher in its suit is out there, and we only get to
+    // lead it while we still hold the lead. Doubles are the top of their suit, so a hand full of
+    // doubles and top dominoes is what makes no trumps work.
+    estimateNoTrumpPoints() {
+        const mine = new Set(this.hand.map(d => d.toString()));
+        const isUnseen = (a, b) => !mine.has(new Domino(a, b).toString());
+        const countValue = (d) => {
+            const sum = d.ends[0] + d.ends[1];
+            return (sum === 5 || sum === 10) ? sum : 0;
+        };
+        
+        // Chance that each domino wins when led
+        const winChance = new Map();
+        for (const d of this.hand) {
+            if (d.isDouble()) {
+                winChance.set(d.toString(), 0.93);
+            } else {
+                const suit = d.ends[0];
+                let higher = isUnseen(suit, suit) ? 1 : 0;
+                for (let x = d.ends[1] + 1; x <= 6; x++) {
+                    if (x !== suit && isUnseen(suit, x)) higher++;
+                }
+                // Even with nothing higher out, the opponents choose which of their dominoes
+                // to play and may be void, so an off domino is never as reliable as a double
+                winChance.set(d.toString(), Math.pow(0.5, higher) * 0.6);
+            }
+        }
+        
+        // Lead the most reliable winners first. Once a lead is lost the opponents control the
+        // play, though we win some of it back, so the chance of still holding the lead decays.
+        const ordered = this.hand.slice().sort((a, b) => winChance.get(b.toString()) - winChance.get(a.toString()));
+        let lead = 1;
+        let tricks = 0;
+        const trickChance = new Map();
+        for (const d of ordered) {
+            const p = winChance.get(d.toString());
+            const wins = lead * p;
+            trickChance.set(d.toString(), wins);
+            tricks += wins;
+            lead = wins + (1 - wins) * 0.1;
+        }
+        tricks = Math.min(7, tricks);
+        const control = tricks / 7;
+        
+        let myCountInHand = 0;
+        let capturedOwnCount = 0;
+        for (const d of this.hand) {
+            const value = countValue(d);
+            if (value === 0) continue;
+            myCountInHand += value;
+            let p;
+            if (d.isDouble()) {
+                p = Math.min(1, trickChance.get(d.toString()) + 0.1);
+            } else {
+                const protectedByDouble = mine.has(new Domino(d.ends[0], d.ends[0]).toString());
+                p = protectedByDouble ? 0.45 + 0.5 * control : 0.2 + 0.55 * control;
+            }
+            capturedOwnCount += value * p;
+        }
+        
+        const unseenCount = 35 - myCountInHand;
+        const capturedOtherCount = tricks * 3 * unseenCount / 21;
+        
+        return {
+            points: tricks + capturedOwnCount + capturedOtherCount,
+            tricks: tricks,
+            control: control,
+            trumpCount: 0
+        };
+    }
+    
     evaluateBidConfidence() {
-        // Pick the trump suit whose estimate is best (ties: more trumps, then lower suit)
+        // Pick the trump suit (or no trumps) whose estimate is best (ties: more trumps, then lower suit)
         let best = null;
         for (let suit = 0; suit < 7; suit++) {
             const est = this.estimateBidPoints(suit);
@@ -2654,6 +2746,15 @@ class Player {
                 (Math.abs(est.points - best.points) <= 1e-9 && est.trumpCount > best.trumpCount)) {
                 best = est;
             }
+        }
+        const noTrumpEst = this.estimateNoTrumpPoints();
+        noTrumpEst.suit = NO_TRUMP;
+        // No trumps is a riskier contract: it needs a hand built on doubles and must beat the
+        // best trump suit by a margin
+        const doubleCount = this.hand.filter(d => d.isDouble()).length;
+        if (doubleCount >= BID_NO_TRUMP_MIN_DOUBLES &&
+            noTrumpEst.points > best.points + BID_NO_TRUMP_MARGIN) {
+            best = noTrumpEst;
         }
         const trump = best.suit;
         
@@ -3257,6 +3358,10 @@ class Player {
     // trump (and is the only trump whose degree equals the trump suit). A trump is only "out there"
     // if it has not been played and is not in our own hand.
     isHigherTrumpOutThere(trump, degree) {
+        // No trumps exist when playing with no trumps
+        if (trump === NO_TRUMP) {
+            return false;
+        }
         // Holding the trump double: nothing can be higher
         if (degree === trump) {
             return false;
@@ -3282,6 +3387,9 @@ class Player {
     
     // Helper method to check if trump double is still out there
     isTrumpDoubleOutThere(trump) {
+        if (trump === NO_TRUMP) {
+            return false;
+        }
         const trumpDouble = new Domino(trump, trump);
         return !this.hasDominoBeenPlayed(trumpDouble) &&
             !this.hand.some(h => h.toString() === trumpDouble.toString());
@@ -3512,7 +3620,78 @@ class Player {
         return counts;
     }
     
+    // True when this player has taken the lead from their partner, who won the bid.
+    // Pulling trumps is the bid winner's job, and a partner who leads trump drags the bid
+    // winner's own trumps out with it, so in that spot we hold our trumps back.
+    // Uses only public information: who won the bid, and whether that player has already
+    // shown they are out of trumps (in which case there is nothing left to protect).
+    shouldSaveTrumpsForDeclarer(trickState) {
+        const trump = trickState.trump;
+        if (trump === NO_TRUMP) return false;
+        
+        const myIdx = this.game.players.indexOf(this);
+        const declarerIdx = this.game.players.findIndex(p =>
+            this.game.formatPlayerNameWithRelationship(p) === this.game.bidWinner);
+        if (declarerIdx < 0 || declarerIdx === myIdx) return false;      // we ARE the bid winner
+        if ((declarerIdx + 2) % 4 !== myIdx) return false;               // bid winner is not our partner
+        if (this.game.playerHasNo[declarerIdx].has(trump)) return false; // partner is out of trumps
+        
+        // Only matters if we actually have something other than trumps to lead
+        return this.hand.some(d => !d.isTrump(trump));
+    }
+    
     getStrongestDominoLeader(trickState) {
+        if (this.shouldSaveTrumpsForDeclarer(trickState)) {
+            // Choose the lead from our non-trump dominoes only. The hand is swapped back
+            // immediately, whatever the choice logic does.
+            console.log(`LEADER ${this.name}: led to by partner's bid, saving trumps for the bid winner`);
+            const fullHand = this.hand;
+            this.hand = fullHand.filter(d => !d.isTrump(trickState.trump));
+            try {
+                return this.getStrongestDominoLeaderCore(trickState);
+            } finally {
+                this.hand = fullHand;
+            }
+        }
+        return this.getStrongestDominoLeaderCore(trickState);
+    }
+    
+    // Used when the leader has no safe lead. Two sensible options:
+    //  1. With 3+ trumps while the opponents may still hold some, lead our LOWEST trump to draw
+    //     trumps out (we keep our higher ones; works without the trump double).
+    //  2. Otherwise lead the cheapest non-count off domino, which risks the least if it loses.
+    chooseDrawOrThrowaway(trickState, trumpPlays, offCandidates) {
+        const trump = trickState.trump;
+        
+        if (trump !== NO_TRUMP && trumpPlays.length >= 3) {
+            let unseenTrumps = 0;
+            for (let d = 0; d <= 6; d++) {
+                const domino = new Domino(trump, d);
+                const inOwnHand = this.hand.some(h => h.toString() === domino.toString());
+                if (!inOwnHand && !this.hasDominoBeenPlayed(domino)) unseenTrumps++;
+            }
+            if (unseenTrumps > 0 && !this.areTrumpsOnlyOnTeam(trickState)) {
+                // Never use a count trump (e.g. 5-0 or 4-1) or the trump double as the bait
+                const drawCandidates = this.getNonCountDominoes(this.getNonDoubles(trumpPlays));
+                if (drawCandidates.length > 0) {
+                    const lowTrump = drawCandidates.reduce((min, d) => 
+                        this.evaluateDominoForLeading(d, trump) < this.evaluateDominoForLeading(min, trump) ? d : min
+                    );
+                    console.log(`LEADER: Drawing trumps with low trump:`, lowTrump.toString());
+                    return lowTrump;
+                }
+            }
+        }
+        
+        const pool = this.getNonCountDominoes(offCandidates).length > 0 ? this.getNonCountDominoes(offCandidates) : offCandidates;
+        const cheapest = pool.reduce((min, d) => 
+            this.evaluateDominoForLeading(d, trump) < this.evaluateDominoForLeading(min, trump) ? d : min
+        );
+        console.log(`LEADER: Throwaway lead:`, cheapest.toString());
+        return cheapest;
+    }
+    
+    getStrongestDominoLeaderCore(trickState) {
         // LEADER should prioritize doubles for leading and avoid throwing trumps when higher trumps are out there
         // If no walkers are available, LEADER should still lead with the best available domino
         
@@ -3617,12 +3796,11 @@ class Player {
                             console.log(`LEADER: Best safe non-count off play:`, bestNonCount.toString(), `(score: ${this.evaluateDominoForLeading(bestNonCount, trickState.trump)})`);
                             return bestNonCount;
                         } else {
-                            console.log(`LEADER: No safe non-count plays, using best available`);
-                            const bestNonCount = nonCountPlays.reduce((max, d) => 
-                                this.evaluateDominoForLeading(d, trickState.trump) > this.evaluateDominoForLeading(max, trickState.trump) ? d : max
-                            );
-                            console.log(`LEADER: Best non-count off play (unsafe):`, bestNonCount.toString(), `(score: ${this.evaluateDominoForLeading(bestNonCount, trickState.trump)})`);
-                            return bestNonCount;
+                            // Nothing we hold is safe to lead. Don't lead our strongest unsafe domino
+                            // into a suit where a higher one (or a ruff) can beat it; either draw out
+                            // trumps with a low trump, or give up a cheap throwaway.
+                            console.log(`LEADER: No safe non-count plays, drawing trumps or throwing away`);
+                            return this.chooseDrawOrThrowaway(trickState, trumpPlays, nonCountPlays);
                         }
                     }
                     // Only use count dominoes if no other options
@@ -3681,12 +3859,10 @@ class Player {
                 console.log(`LEADER: Best safe non-count play:`, bestNonCount.toString(), `(score: ${this.evaluateDominoForLeading(bestNonCount, trickState.trump)})`);
                 return bestNonCount;
             } else {
-                console.log(`LEADER: No safe non-count plays, using best available`);
-                const bestNonCount = nonCountPlays.reduce((max, d) => 
-                    this.evaluateDominoForLeading(d, trickState.trump) > this.evaluateDominoForLeading(max, trickState.trump) ? d : max
-                );
-                console.log(`LEADER: Best non-count play (unsafe):`, bestNonCount.toString(), `(score: ${this.evaluateDominoForLeading(bestNonCount, trickState.trump)})`);
-                return bestNonCount;
+                // Nothing is safe: give up the cheapest domino rather than leading our strongest
+                // one into a suit where a higher domino is still out
+                console.log(`LEADER: No safe non-count plays, throwing away the cheapest`);
+                return this.chooseDrawOrThrowaway(trickState, [], nonCountPlays);
             }
         }
         
@@ -3940,6 +4116,10 @@ class Player {
         // Public information only (never look at another player's hand):
         // 1. If every trump not in our own hand has already been played, the opponents have none.
         const trump = trickState.trump;
+        // With no trumps there is nothing for the opponents to ruff with
+        if (trump === NO_TRUMP) {
+            return true;
+        }
         let unaccountedTrumps = 0;
         for (let d = 0; d <= 6; d++) {
             const domino = new Domino(trump, d);
@@ -5631,7 +5811,7 @@ class Game {
         this.currentPhase = 'trump-selection';
         
         // Add trump selection prompt to human player window
-        this.gameTableManager.addPlayerMessage(0, "Select a trump suit", 'action');
+        this.gameTableManager.addPlayerMessage(0, "Select a trump suit, or No Trumps", 'action');
         
         // Show trump selection interface in human player window
         this.gameTableManager.showTrumpSelection(0);
@@ -5650,22 +5830,25 @@ class Game {
         
         // Trump selection and bidding area removed from main container - handled in player windows
         
-        this.updateStatus(`${this.bidWinner} wins the bid with ${this.winningBid} on ${this.trump} as trump.`);
+        this.updateStatus(this.trump === NO_TRUMP
+            ? `${this.bidWinner} wins the bid with ${this.winningBid} and plays with no trumps.`
+            : `${this.bidWinner} wins the bid with ${this.winningBid} on ${this.trump} as trump.`);
         
         // Update bid winner header and game table header
         const bidWinnerIdx = this.players.findIndex(p => this.formatPlayerNameWithRelationship(p) === this.bidWinner);
         if (bidWinnerIdx !== -1 && this.gameTableManager) {
             this.gameTableManager.updateBidWinnerHeader(bidWinnerIdx, this.winningBid);
-            this.gameTableManager.updateGameTableHeader(`${this.trump}'s`, null);
+            this.gameTableManager.updateGameTableHeader(trumpLabel(this.trump), null);
         }
         
         // Show trump selection in all player windows
+        const trumpMessage = this.trump === NO_TRUMP ? 'No Trumps' : `Trump: ${this.trump}'s`;
         this.players.forEach((player, index) => {
             const playerName = this.formatPlayerNameWithRelationship(player);
             if (playerName === this.bidWinner) {
-                this.gameTableManager.addPlayerMessage(index, `Trump: ${this.trump}'s`, 'success');
+                this.gameTableManager.addPlayerMessage(index, trumpMessage, 'success');
             } else {
-                this.gameTableManager.addPlayerMessage(index, `Trump: ${this.trump}'s`, 'info');
+                this.gameTableManager.addPlayerMessage(index, trumpMessage, 'info');
             }
         });
         
@@ -5745,7 +5928,7 @@ class Game {
         
         // Update header to show trump suit (no current suit yet since no domino has been played)
         if (this.gameTableManager) {
-            this.gameTableManager.updateGameTableHeader(`${this.trump}'s`, null);
+            this.gameTableManager.updateGameTableHeader(trumpLabel(this.trump), null);
         }
         
         // Determine play order for this trick - start with leader, then go in order 0,1,2,3
@@ -5797,7 +5980,7 @@ class Game {
                 
                 // Update header with current suit if this is the first domino played
                 if (this.gameTableManager && this.currentTrick.playedDominoes.length === 1) {
-                    this.gameTableManager.updateGameTableHeader(`${this.trump}'s`, this.currentTrick.currentSuit);
+                    this.gameTableManager.updateGameTableHeader(trumpLabel(this.trump), this.currentTrick.currentSuit);
                 }
                 
                 // Update display
@@ -5878,7 +6061,7 @@ class Game {
         
         // Update header with current suit if this is the first domino played
         if (this.gameTableManager && this.currentTrick.playedDominoes.length === 1) {
-            this.gameTableManager.updateGameTableHeader(`${this.trump}'s`, this.currentTrick.currentSuit);
+            this.gameTableManager.updateGameTableHeader(trumpLabel(this.trump), this.currentTrick.currentSuit);
         }
         
         // Update display
@@ -6422,7 +6605,7 @@ class Game {
                 
                 handDiv.innerHTML = `
                     <div class="hand-history-header">
-                        Hand ${hand.handNumber}: ${hand.bidWinner} won bid with ${hand.winningBid} on ${hand.trump}'s
+                        Hand ${hand.handNumber}: ${hand.bidWinner} won bid with ${hand.winningBid} ${hand.trump === NO_TRUMP ? 'with no trumps' : `on ${hand.trump}'s`}
                     </div>
                     <div class="hand-history-details">
                         <div>Final Score: Us ${hand.usHandPoints} - Them ${hand.themHandPoints}</div>
