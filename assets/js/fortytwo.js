@@ -2517,8 +2517,11 @@ class Player {
             }
         }
         
-        // No SETTER has beaten LEADER - check if partner (LEADER) is winning
-        const partnerIdx = (trickState.leaderIdx + 2) % 4;
+        // No SETTER has beaten LEADER - check if partner (LEADER) is winning.
+        // The supporter's partner IS the trick's leader. (This used to look at leaderIdx + 2,
+        // which is the supporter's own seat, so it never saw the leader's domino and fell
+        // through to "follow suit optimally" instead of cashing count onto the leader's win.)
+        const partnerIdx = trickState.leaderIdx;
         const partnerPlay = trickState.playedDominoes.find(([d, idx]) => idx === partnerIdx);
         
         if (partnerPlay) {
@@ -2530,8 +2533,8 @@ class Player {
             const [currentWinner, winnerIdx] = tempTrick.getWinningPlay();
             
             if (winnerIdx === partnerIdx) {
-                // Partner (LEADER) is winning - optimize for count dominoes
-                return this.chooseSupporterLeaderWinning(trickState, validPlays);
+                // Partner (LEADER) is winning - cash count if the win can't be taken away
+                return this.chooseSupporterLeaderWinning(trickState, validPlays, this.isLeaderWinSafe(trickState));
                             } else {
                     // Partner not winning but no SETTER has beaten them - be conservative about count dominoes
                     if (!this.mustFollowSuit(trickState)) {
@@ -2685,7 +2688,20 @@ class Player {
                 // SETTER1 is still winning and SUPPORTER hasn't beaten them back
                 // This is the ONLY time SETTER2 should voluntarily use count dominoes
                 console.log(`SETTER2: SETTER1 is winning and SUPPORTER hasn't beaten back - reinforcing with count`);
-                const countPlays = this.getCountDominoes(validPlays);
+                // The trick is already won, so never spend a trump on it (even for count)
+                // unless trumps are the only legal plays. Strong trumps such as the trump
+                // double or a 6-4/5-5 trump are worth far more as later trick winners.
+                const trump = trickState.trump;
+                let pool = validPlays.filter(d => !d.isTrump(trump));
+                if (pool.length === 0) {
+                    // Forced to follow a trump lead: spare the trump double if possible
+                    pool = validPlays.filter(d => !d.isDouble());
+                    if (pool.length === 0) pool = validPlays;
+                    // ...and keep a 10-count trump (6-4 / 5-5) in hand if another trump will do
+                    const notTenCount = pool.filter(d => d.ends[0] + d.ends[1] !== 10);
+                    if (notTenCount.length > 0) pool = notTenCount;
+                }
+                const countPlays = this.getCountDominoes(pool);
                 if (countPlays.length > 0) {
                     // Prefer 10-counts over 5-counts to maximize points for the victory
                     const tenCountPlays = countPlays.filter(d => 
@@ -2693,26 +2709,13 @@ class Player {
                         (d.ends[0] === 4 && d.ends[1] === 6) || 
                         (d.ends[0] === 6 && d.ends[1] === 4)
                     );
-                    if (tenCountPlays.length > 0) {
-                        return tenCountPlays.reduce((max, d) => 
-                            this.evaluateDominoStrengthSetter2(d, trickState.trump) > this.evaluateDominoStrengthSetter2(max, trickState.trump) ? d : max
-                        );
-                    }
-                    return countPlays.reduce((max, d) => 
-                        this.evaluateDominoStrengthSetter2(d, trickState.trump) > this.evaluateDominoStrengthSetter2(max, trickState.trump) ? d : max
+                    const countPool = tenCountPlays.length > 0 ? tenCountPlays : countPlays;
+                    return countPool.reduce((max, d) => 
+                        this.evaluateDominoStrengthSetter2(d, trump) > this.evaluateDominoStrengthSetter2(max, trump) ? d : max
                     );
                 }
-                // No count dominoes available - use highest non-count
-                const nonCountPlays = this.getNonCountDominoes(validPlays);
-                if (nonCountPlays.length > 0) {
-                    return nonCountPlays.reduce((max, d) => 
-                        this.evaluateDominoStrengthSetter2(d, trickState.trump) > this.evaluateDominoStrengthSetter2(max, trickState.trump) ? d : max
-                    );
-                }
-                // Fallback - any valid play
-                return validPlays.reduce((max, d) => 
-                    this.evaluateDominoStrengthSetter2(d, trickState.trump) > this.evaluateDominoStrengthSetter2(max, trickState.trump) ? d : max
-                );
+                // No count available - throw the least valuable domino (not the highest)
+                return this.chooseSetterOffSuit(trickState, pool);
             }
         }
         
@@ -3629,16 +3632,50 @@ class Player {
         return this.hand.some(d => d.canFollowSuit(trickState.currentSuit, trickState.trump));
     }
     
-    chooseSupporterLeaderWinning(trickState, validPlays) {
-        // When LEADER is winning, SUPPORTER should prioritize count dominoes to maximize points
+    // Can the leader's winning domino still be beaten by the opponent who has yet to play
+    // (SETTER2)? Public information only: the played dominoes, our own hand and known voids.
+    // True means the trick is the leader's, so it is safe to put count on it.
+    isLeaderWinSafe(trickState) {
+        const trump = trickState.trump;
+        const [winDomino] = trickState.getWinningPlay();
+        if (!winDomino) return false;
+        
+        // Winning with a trump: safe if no higher trump is still out
+        if (winDomino.isTrump(trump)) {
+            return !this.isHigherTrumpOutThere(trump, winDomino.getDegree(trump));
+        }
+        
+        // Winning with a plain domino: nothing higher in the led suit may be out ...
+        if (!this.isSafeToLeadWith(winDomino, trump)) {
+            return false;
+        }
+        // ... and SETTER2 must not be able to ruff it
+        if (trump !== NO_TRUMP) {
+            const setter2Idx = (trickState.leaderIdx + 3) % 4;
+            let unaccountedTrumps = 0;
+            for (let d = 0; d <= 6; d++) {
+                const domino = new Domino(trump, d);
+                const inOwnHand = this.hand.some(h => h.toString() === domino.toString());
+                if (!inOwnHand && !this.hasDominoBeenPlayed(domino)) unaccountedTrumps++;
+            }
+            if (unaccountedTrumps > 0 && !this.game.playerHasNo[setter2Idx].has(trump)) {
+                return false;
+            }
+        }
+        return true;
+    }
+    
+    chooseSupporterLeaderWinning(trickState, validPlays, safe = true) {
+        // When LEADER is winning and the win is safe, SUPPORTER puts count on the trick
         // Priority: count dominoes > non-count non-doubles > non-count doubles
+        // When the win is not safe (SETTER2 may still beat it), count is held back.
         
         // If playing off suit, prioritize count dominoes when leader is winning
         if (this.isPlayingOffSuit(trickState)) {
             const offPlays = this.getOffSuitPlays(validPlays, trickState.trump);
             if (offPlays.length > 0) {
                 // First priority: count dominoes (maximize points when leader is winning)
-                const countPlays = this.getCountDominoes(offPlays);
+                const countPlays = safe ? this.getCountDominoes(offPlays) : [];
                 if (countPlays.length > 0) {
                     // Prefer 10-counts over 5-counts to maximize points
                     const tenCountPlays = countPlays.filter(d => 
@@ -3695,7 +3732,23 @@ class Player {
             }
         }
         
-        // Must follow suit - play highest valid domino to support leader
+        // Must follow suit. If the leader's win is safe, follow with count when we have it
+        // (10-counts first) and otherwise with the weakest domino, keeping the strong ones.
+        if (safe) {
+            const countFollows = this.getCountDominoes(validPlays);
+            if (countFollows.length > 0) {
+                const tenCounts = countFollows.filter(d => d.ends[0] + d.ends[1] === 10);
+                const pool = tenCounts.length > 0 ? tenCounts : countFollows;
+                return pool.reduce((min, d) => 
+                    this.evaluateDominoStrength(d, trickState.trump) < this.evaluateDominoStrength(min, trickState.trump) ? d : min
+                );
+            }
+            return validPlays.reduce((min, d) => 
+                this.evaluateDominoStrength(d, trickState.trump) < this.evaluateDominoStrength(min, trickState.trump) ? d : min
+            );
+        }
+        
+        // Win not safe - play highest valid domino to support leader
         return validPlays.reduce((max, d) => 
             this.evaluateDominoStrength(d, trickState.trump) > this.evaluateDominoStrength(max, trickState.trump) ? d : max
         );
