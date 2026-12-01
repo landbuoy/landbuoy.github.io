@@ -1027,6 +1027,12 @@
     color: black;
 }
 
+/* Pass sits below the Bid button */
+.player-pass-bid-btn {
+    display: block;
+    margin-top: 5px;
+}
+
 .player-trump-selection-area {
     margin-top: auto;
     padding: 8px;

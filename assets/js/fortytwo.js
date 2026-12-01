@@ -647,21 +647,22 @@ class GameTableWindowManager {
                                     <div class="domino-label" id="domino-label-0"></div>
                                 </div>
                                 <div class="player-bid-input-area" id="player-bid-input-0" style="display: none;">
-                                    <label for="player-bid-input-field-0">Enter bid (or 'p' to pass):</label>
+                                    <label for="player-bid-input-field-0">Bid 30 - 42</label>
                                     <input type="text" id="player-bid-input-field-0" class="player-bid-input" maxlength="3">
-                                    <button id="player-submit-bid-0" class="player-submit-bid-btn">Submit</button>
+                                    <button id="player-submit-bid-0" class="player-submit-bid-btn">Bid</button>
+                                    <button id="player-pass-bid-0" class="player-submit-bid-btn player-pass-bid-btn">Pass</button>
                                 </div>
                                 <div class="player-trump-selection-area" id="player-trump-selection-0" style="display: none;">
-                                    <label>Select a trump suit (or play with no trumps):</label>
+                                    <label>Pick trumps</label>
                                     <div class="player-trump-selector">
-                                        <div class="player-trump-option" data-trump="0">0 (Blanks)</div>
+                                        <div class="player-trump-option" data-trump="0" aria-label="Blanks">&nbsp;</div>
                                         <div class="player-trump-option" data-trump="1">1</div>
                                         <div class="player-trump-option" data-trump="2">2</div>
                                         <div class="player-trump-option" data-trump="3">3</div>
                                         <div class="player-trump-option" data-trump="4">4</div>
                                         <div class="player-trump-option" data-trump="5">5</div>
                                         <div class="player-trump-option" data-trump="6">6</div>
-                                        <div class="player-trump-option player-trump-option--none" data-trump="none">No Trumps</div>
+                                        <div class="player-trump-option player-trump-option--none" data-trump="none">Follow Me</div>
                                     </div>
                                     <button id="player-confirm-trump-0" class="player-confirm-trump-btn">Confirm Trump</button>
                                 </div>
@@ -1506,19 +1507,19 @@ class GameTableWindowManager {
         this.game.setTrumpAndStartHand(trump);
     }
     
-    handlePlayerBidSubmit(playerIndex, game) {
+    handlePlayerBidSubmit(playerIndex, game, pass = false) {
         const inputField = document.getElementById(`player-bid-input-field-${playerIndex}`);
         if (!inputField) return;
         
         const input = inputField.value.trim().toLowerCase();
         let bid;
         
-        if (input === 'p') {
+        if (pass || input === 'p') {
             bid = 'pass';
         } else {
             bid = parseInt(input);
-            if (isNaN(bid) || bid <= game.currentBid) {
-                game.updateStatus("Invalid bid. Enter a number higher than current bid or 'p' to pass.");
+            if (isNaN(bid) || bid < BID_MIN || bid > 42 || bid <= game.currentBid) {
+                game.updateStatus(`Invalid bid. Bid a number from ${Math.max(BID_MIN, game.currentBid + 1)} to 42, or press Pass.`);
                 return;
             }
         }
@@ -1550,6 +1551,18 @@ class GameTableWindowManager {
                 e.stopPropagation();
                 handleBidSubmit();
             });
+            
+            // Pass button (below the Bid button)
+            const bidPassBtn = document.getElementById('player-pass-bid-0');
+            if (bidPassBtn) {
+                const handleBidPass = () => this.handlePlayerBidSubmit(0, this.game, true);
+                bidPassBtn.addEventListener('click', handleBidPass);
+                bidPassBtn.addEventListener('touchend', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    handleBidPass();
+                });
+            }
             
             bidInputField.addEventListener('keypress', (e) => {
                 if (e.key === 'Enter') {
