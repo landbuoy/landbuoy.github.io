@@ -11,7 +11,7 @@
     margin-bottom: 20px;
     font-size: 18px;
     font-weight: bold;
-    color: lime;
+    color: var(--lime-text, lime);
     border: 1px solid lime;
     padding: 10px;
     background-color: rgba(0, 0, 0, 0.5);
@@ -26,7 +26,7 @@
 }
 
 .player-hand h3 {
-    color: lime;
+    color: var(--lime-text, lime);
     margin-top: 0;
 }
 
@@ -41,7 +41,7 @@
     font-weight: bold;
     min-width: 40px;
     text-align: center;
-    color: lime;
+    color: var(--lime-text, lime);
     transition: all 0.3s ease;
 }
 
@@ -76,7 +76,7 @@
 }
 
 .trick-area h3 {
-    color: lime;
+    color: var(--lime-text, lime);
     margin-top: 0;
 }
 
@@ -88,7 +88,7 @@
     padding: 10px 15px;
     margin: 5px;
     font-weight: bold;
-    color: lime;
+    color: var(--lime-text, lime);
 }
 
 .controls {
@@ -97,8 +97,8 @@
 }
 
 .btn {
-    background: black;
-    color: lime;
+    background: var(--page-bg, black);
+    color: var(--lime-text, lime);
     border: 1px solid lime;
     padding: 10px 20px;
     border-radius: 0;
@@ -132,7 +132,7 @@
 }
 
 .bidding-area h3 {
-    color: lime;
+    color: var(--lime-text, lime);
     margin-top: 0;
 }
 
@@ -143,7 +143,7 @@
     border-radius: 0;
     margin-right: 10px;
     background: black;
-    color: lime;
+    color: var(--lime-text, lime);
     font-family: 'Courier New', monospace;
 }
 
@@ -164,7 +164,7 @@
     border-radius: 0;
     cursor: pointer;
     background: black;
-    color: lime;
+    color: var(--lime-text, lime);
     transition: all 0.3s ease;
 }
 
@@ -188,7 +188,7 @@
 }
 
 .scoreboard h3 {
-    color: lime;
+    color: var(--lime-text, lime);
     margin-top: 0;
 }
 
@@ -220,7 +220,7 @@
 }
 
 .team-header {
-    color: lime;
+    color: var(--lime-text, lime);
     font-weight: bold;
     font-size: 18px;
     margin-bottom: 10px;
@@ -236,7 +236,7 @@
 .hand-display {
     margin-top: 10px;
     padding: 10px;
-    background: rgba(0, 0, 0, 0.1);
+    background: transparent;
     border: 1px solid #0000ff;
     border-radius: 0;
 }
@@ -331,7 +331,7 @@
 }
 
 .bidding-board h4 {
-    color: lime;
+    color: var(--lime-text, lime);
     margin-top: 0;
     margin-bottom: 10px;
 }
@@ -355,7 +355,7 @@
 }
 
 .ready-to-start h4 {
-    color: lime;
+    color: var(--lime-text, lime);
     margin-top: 0;
 }
 
@@ -366,9 +366,6 @@
     right: 10%;
     width: 900px;
     height: 600px;
-    box-shadow: 0px 0px 32px #ff6347;
-    animation: morph 180s infinite;
-    background: rgba(0, 0, 0, 0.95);
     border: 1px solid lime;
     border-radius: 0;
     color: #0000ff;
@@ -403,7 +400,7 @@
     text-align: center;
     font-size: 1.5rem;
     font-weight: bold;
-    color: lime;
+    color: var(--lime-text, lime);
     margin: 0;
 }
 
@@ -417,7 +414,7 @@
     border: 1px solid #0000ff;
     margin: 10px 0;
     padding: 10px;
-    background: rgba(0, 0, 0, 0.1);
+    background: transparent;
 }
 
 .hand-history-header {
@@ -463,8 +460,6 @@
     min-height: 500px; /* Reduced to account for team rows + header */
     max-width: 90vw;
     max-height: 80vh;
-    box-shadow: 0px 0px 32px #ff6347;
-    animation: morph 180s infinite;
     background: rgba(0, 0, 0, 0.95);
     border: 1px solid lime;
     border-radius: 0;
@@ -528,7 +523,7 @@
 .hand-display {
     margin-top: 10px;
     padding: 10px;
-    background: rgba(0, 0, 0, 0.1);
+    background: transparent;
     border: 1px solid #0000ff;
     border-radius: 0;
 }
@@ -603,12 +598,11 @@
     position: absolute;
     width: 570px;
     height: 700px;
-    background: rgba(0, 0, 0, 0.95);
     border: 1px solid lime;
     border-radius: 0;
     z-index: 1000;
     font-family: 'Courier New', monospace;
-    color: #0000ff;
+    color: var(--lime-text, lime);
     /* Prevent text selection during drag */
     -webkit-user-select: none;
     -moz-user-select: none;
@@ -645,14 +639,14 @@
     text-align: center;
     font-size: 1.5rem;
     font-weight: bold;
-    color: lime;
+    color: var(--lime-text, lime);
     margin: 0;
 }
 
 /* Role-based layout styles */
 .role-slot {
     position: relative;
-    background: rgba(0, 0, 0, 0.7);
+    background: transparent;
     border: 1px solid lime;
     border-radius: 0;
     padding: 10px;
@@ -695,7 +689,7 @@
 .game-table-play-next-trick-btn {
     background: rgba(0, 255, 0, 0.2);
     border: 1px solid lime;
-    color: lime;
+    color: var(--lime-text, lime);
     font-size: 14px;
     cursor: pointer;
     padding: 4px 12px;
@@ -729,7 +723,7 @@
 /* Scorecard score display styles */
 #scorecard-us-score,
 #scorecard-them-score {
-    color: lime;
+    color: var(--lime-text, lime);
     font-weight: bold;
 }
 
@@ -752,7 +746,7 @@
 
 /* Player hand in game table window */
 .game-table-content .player-hand {
-    background: rgba(0, 0, 0, 0.8);
+    background: var(--page-bg, black);
     border: 1px solid lime;
     border-radius: 0;
     padding: 10px;
@@ -763,7 +757,7 @@
 }
 
 .game-table-content .player-hand h3 {
-    color: lime;
+    color: var(--lime-text, lime);
     margin: 0 0 10px 0;
     font-size: 14px;
     text-align: center;
@@ -785,7 +779,7 @@
 }
 
 .player-slot {
-    background: rgba(0, 0, 0, 0.7);
+    background: transparent;
     border: 1px solid lime;
     border-radius: 0;
     padding: 15px;
@@ -807,7 +801,7 @@
 }
 
 .player-name {
-    color: lime;
+    color: var(--lime-text, lime);
     margin: 0;
     font-size: 14px;
     font-weight: bold;
@@ -817,7 +811,7 @@
 }
 
 .player-role {
-    color: #0000ff;
+    color: var(--lime-text, lime);
     font-size: 12px;
     font-weight: bold;
     padding: 2px 6px;
@@ -910,7 +904,7 @@
 }
 
 .domino-label {
-    color: lime;
+    color: var(--lime-text, lime);
     font-size: 11px;
     font-weight: bold;
     text-align: center;
@@ -943,7 +937,7 @@
 
 .player-status-message.info {
     background: rgba(0, 0, 255, 0.2);
-    color: #0000ff;
+    color: var(--lime-text, lime);
 }
 
 .player-status-message.action {
@@ -954,7 +948,7 @@
 
 .player-status-message.success {
     background: rgba(0, 255, 0, 0.2);
-    color: lime;
+    color: var(--lime-text, lime);
     font-weight: bold;
 }
 
@@ -967,7 +961,7 @@
 .player-bid-input-area {
     margin-top: auto;
     padding: 8px;
-    background: rgba(0, 0, 0, 0.5);
+    background: var(--page-bg, black);
     border: 1px solid lime;
     border-radius: 0;
     width: 100%;
@@ -977,7 +971,7 @@
 
 .player-bid-input-area label {
     display: block;
-    color: lime;
+    color: var(--lime-text, lime);
     font-size: 14px; /* Increased from 11px */
     margin-bottom: 5px;
 }
@@ -988,8 +982,8 @@
     font-size: 16px; /* Increased from 12px */
     border: 1px solid lime;
     border-radius: 0;
-    background: black;
-    color: lime;
+    background: var(--page-bg, black);
+    color: var(--lime-text, lime);
     font-family: 'Courier New', monospace;
     margin-bottom: 5px;
     box-sizing: border-box;
@@ -1002,8 +996,8 @@
 }
 
 .player-submit-bid-btn {
-    background: black;
-    color: lime;
+    background: var(--page-bg, black);
+    color: var(--lime-text, lime);
     border: 1px solid lime;
     padding: 4px 8px;
     border-radius: 0;
@@ -1036,7 +1030,7 @@
 .player-trump-selection-area {
     margin-top: auto;
     padding: 8px;
-    background: rgba(0, 0, 0, 0.5);
+    background: var(--page-bg, black);
     border: 1px solid lime;
     border-radius: 0;
     width: 100%;
@@ -1046,7 +1040,7 @@
 
 .player-trump-selection-area label {
     display: block;
-    color: lime;
+    color: var(--lime-text, lime);
     font-size: 11px;
     margin-bottom: 5px;
 }
@@ -1061,8 +1055,8 @@
 }
 
 .player-trump-option {
-    background: black;
-    color: lime;
+    background: var(--page-bg, black);
+    color: var(--lime-text, lime);
     /* Better touch handling for mobile */
     touch-action: manipulation;
     -webkit-tap-highlight-color: rgba(0, 255, 0, 0.2);
@@ -1091,8 +1085,8 @@
 }
 
 .player-confirm-trump-btn {
-    background: black;
-    color: lime;
+    background: var(--page-bg, black);
+    color: var(--lime-text, lime);
     border: 1px solid lime;
     padding: 4px 8px;
     border-radius: 0;
@@ -1129,32 +1123,10 @@
     display: none;
 }
 
-/* Reopen button styles */
-.game-table-reopen-btn {
-    background: black;
-    color: lime;
-    border: 1px solid lime;
-    padding: 10px 20px;
-    border-radius: 0;
-    cursor: pointer;
-    font-size: 14px;
-    font-family: 'Courier New', monospace;
-    font-weight: bold;
-    transition: all 0.3s ease;
-    box-shadow: 0 0 10px rgba(0, 255, 0, 0.3);
-}
-
-.game-table-reopen-btn:hover {
-    background: lime;
-    color: black;
-    transform: scale(1.05);
-    box-shadow: 0 0 15px rgba(0, 255, 0, 0.5);
-}
-
 /* Hand Scoreboard Reopen Button */
 .hand-scoreboard-reopen-btn {
     background: black;
-    color: lime;
+    color: var(--lime-text, lime);
     border: 1px solid lime;
     padding: 10px 20px;
     border-radius: 0;
@@ -1176,7 +1148,7 @@
 /* Scorecard Button - moved to top right with other buttons */
 .history-btn {
     background: black;
-    color: lime;
+    color: var(--lime-text, lime);
     border: 1px solid lime;
     padding: 10px 20px;
     border-radius: 0;
@@ -1353,7 +1325,7 @@
     
     .domino-window.selected {
         transform: scale(1.05);
-        filter: drop-shadow(0 0 8px rgba(255, 235, 59, 0.8));
+        filter: drop-shadow(0 0 8px var(--morph-start, #ff6347)) drop-shadow(0 0 16px var(--morph-start, #ff6347));
     }
 } 
 
@@ -1385,13 +1357,15 @@
     transform: rotate(var(--domino-rotation));
 }
 
+/* Halo in the page's inverted color (--morph-start): the same glow as the nav icons' hover halo */
 .domino-window:hover {
     transform: rotate(var(--domino-rotation)) scale(1.05);
+    filter: drop-shadow(0 0 16px var(--morph-start, #ff6347)) drop-shadow(0 0 32px var(--morph-start, #ff6347));
 }
 
 .domino-window.selected {
     transform: rotate(var(--domino-rotation)) scale(1.1);
-    filter: drop-shadow(0 0 10px rgba(255, 235, 59, 0.8));
+    filter: drop-shadow(0 0 16px var(--morph-start, #ff6347)) drop-shadow(0 0 32px var(--morph-start, #ff6347));
 }
 
 .domino-window-content {
@@ -1431,11 +1405,12 @@
     
     .domino-window:hover {
         transform: rotate(var(--domino-rotation)) scale(1.01);
+        filter: drop-shadow(0 0 8px var(--morph-start, #ff6347)) drop-shadow(0 0 16px var(--morph-start, #ff6347));
     }
     
     .domino-window.selected {
         transform: rotate(var(--domino-rotation)) scale(1.03);
-        filter: drop-shadow(0 0 6px rgba(255, 235, 59, 0.8));
+        filter: drop-shadow(0 0 8px var(--morph-start, #ff6347)) drop-shadow(0 0 16px var(--morph-start, #ff6347));
     }
     
     /* Mobile adjustments for hand scoreboard domino images */
@@ -1449,7 +1424,7 @@
     
     /* Enhanced mobile accessibility for bidding prompt */
     .player-bid-input-area {
-        background: rgba(0, 0, 0, 0.9) !important; /* Darker background for better visibility */
+        background: var(--page-bg, black) !important;
         border: 1px solid lime !important; /* More prominent border */
         border-radius: 0 !important;
         padding: 15px !important;
@@ -1459,7 +1434,7 @@
     
     .player-bid-input-area label {
         font-size: 18px !important; /* Larger text for readability */
-        color: lime !important;
+        color: var(--lime-text, lime) !important;
         font-weight: bold !important;
         margin-bottom: 10px !important;
         display: block !important;
@@ -1473,8 +1448,8 @@
         box-sizing: border-box !important;
         border: 1px solid lime !important;
         border-radius: 0 !important;
-        background: black !important;
-        color: lime !important;
+        background: var(--page-bg, black) !important;
+        color: var(--lime-text, lime) !important;
         text-align: center !important;
         margin-bottom: 10px !important;
         touch-action: manipulation !important; /* Optimize for mobile touch */
@@ -1498,8 +1473,8 @@
         z-index: 10;
         border: 1px solid lime !important;
         border-radius: 0 !important;
-        background: black !important;
-        color: lime !important;
+        background: var(--page-bg, black) !important;
+        color: var(--lime-text, lime) !important;
         font-weight: bold !important;
         cursor: pointer !important;
     }
@@ -1541,7 +1516,7 @@
      
      /* Enhanced mobile accessibility for trump selection */
      .player-trump-selection-area {
-         background: rgba(0, 0, 0, 0.9) !important;
+         background: var(--page-bg, black) !important;
          border: 1px solid lime !important;
          border-radius: 0 !important;
          padding: 15px !important;
@@ -1550,7 +1525,7 @@
      
      .player-trump-selection-area label {
          font-size: 16px !important;
-         color: lime !important;
+         color: var(--lime-text, lime) !important;
          font-weight: bold !important;
          margin-bottom: 10px !important;
          display: block !important;
@@ -1570,8 +1545,8 @@
          min-height: 44px !important;
          border: 1px solid lime !important;
          border-radius: 0 !important;
-         background: black !important;
-         color: lime !important;
+         background: var(--page-bg, black) !important;
+         color: var(--lime-text, lime) !important;
          text-align: center !important;
          cursor: pointer !important;
          touch-action: manipulation !important;
@@ -1599,8 +1574,8 @@
          width: 100% !important;
          border: 1px solid lime !important;
          border-radius: 0 !important;
-         background: black !important;
-         color: lime !important;
+         background: var(--page-bg, black) !important;
+         color: var(--lime-text, lime) !important;
          font-weight: bold !important;
          cursor: pointer !important;
          touch-action: manipulation !important;
@@ -1808,16 +1783,76 @@
     }
 }
 
+/* The Play 42 button is hidden while the game table is open (it reopens a closed table) */
+body.ft-table-open .button--fortytwo {
+    display: none;
+}
+
+/* While the game table is closed (fortytwo.js puts this class on <body>), the team panels and
+   the dominoes are hidden too. Hiding keeps them where they were, so they reappear unchanged. */
+body.ft-table-closed .team-panel,
+body.ft-table-closed .domino-window {
+    display: none !important;
+}
+
+/* ==========================================================================
+   The main page's modal look, reused by every 42 container.
+   Halo: the same 0 0 32px glow the info/color-data modals get, in the page's inverted color
+   (--morph-start is set to that color on <html> by scripts.js; the orange is a fallback).
+   Close button: the main page's .aquaButton (style.css) filled with that same color,
+   like .aquaButton--resume and friends.
+   ========================================================================== */
+.game-table-window,
+.ftModalContainer--scoreboard {
+    box-shadow: 0px 0px 32px var(--morph-start, #ff6347);
+    /* The page's inverted color at 50% transparency */
+    background: rgba(0, 0, 0, 0.5); /* fallback */
+    background: color-mix(in srgb, var(--morph-start, #000000) 50%, transparent);
+}
+
+.aquaButton--gameTable,
+.aquaButton--scoreboard {
+    background: var(--morph-start, #04c204);
+}
+
+/* Lime text turns black when the PAGE background is lime-ish (--lime-text, set by scripts.js).
+   Boxes filled with the inverted color keep lime text (the inverse of a lime-ish page is
+   far from lime), while the fields inside them that are filled with the page color follow
+   the page again (--lime-text-page holds the page's value). */
+.game-table-window,
+.ftModalContainer--scoreboard {
+    --lime-text: lime;
+}
+
+.btn,
+.player-bid-input-area,
+.player-bid-input,
+.player-submit-bid-btn,
+.player-trump-selection-area,
+.player-trump-option,
+.player-confirm-trump-btn,
+.game-table-content .player-hand {
+    --lime-text: var(--lime-text-page, lime);
+}
+
 /* ==========================================================================
    Match the main page: 1px lime outlines with square corners (done above),
    one body font, and logo-style headers that stay lime.
    ========================================================================== */
 
-/* One font for the game's text: the same Courier New the main page modals use */
+/* One font for the game table's and the scorecard's text: the same logo font as the header,
+   bold and italic in every field (important so inline "normal" weights set by scripts
+   don't undo it) */
 .game-table-window,
 .game-table-window *,
 .ftModalContainer--scoreboard,
-.ftModalContainer--scoreboard *,
+.ftModalContainer--scoreboard * {
+    font-family: "MingLiU", serif;
+    font-style: italic !important;
+    font-weight: bold !important;
+}
+
+/* The old collected-tricks window keeps the Courier New the main page modals use */
 .ftModalContainer--collectedTricks,
 .ftModalContainer--collectedTricks * {
     font-family: "Courier New", monospace;
@@ -1839,7 +1874,7 @@
     font-stretch: ultra-expanded;
     font-weight: bold;
     text-transform: uppercase;
-    color: lime;
+    color: var(--lime-text, lime);
     line-height: 1.1;
     font-size: 1.1rem;
     min-width: 0;
@@ -1847,23 +1882,25 @@
 
 /* The buttons in the footer box look like the main page's nav buttons */
 .hand-scoreboard-reopen-btn,
-.game-table-reopen-btn,
 .history-btn {
-    background: black;
-    color: lime;
+    background: var(--page-bg, black); /* the page's random color */
+    color: var(--lime-text, lime);
     border: 1px solid lime;
     border-radius: 0;
     box-shadow: none;
     padding: 0.25rem 0.75rem;
     min-height: 0;
     min-width: 0;
-    font-family: inherit;
-    font-size: 1rem;
-    font-weight: normal;
+    /* Header lettering: bold, italic, caps in the logo font */
+    font-family: "MingLiU", serif;
+    font-style: italic;
+    font-stretch: ultra-expanded;
+    font-weight: bold;
+    text-transform: uppercase;
+    font-size: 0.9rem;
 }
 
 .hand-scoreboard-reopen-btn:hover,
-.game-table-reopen-btn:hover,
 .history-btn:hover {
     background: lime;
     color: black;
@@ -1881,9 +1918,10 @@
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
+    container-type: inline-size; /* the header's lettering is sized in cqw of this width */
     background: transparent;
     border: 1px solid lime;
-    color: lime;
+    color: var(--lime-text, lime);
     font-family: 'Courier New', monospace;
     z-index: 900;
 }
@@ -1900,9 +1938,10 @@
     display: flex;
     align-items: center;
     justify-content: flex-start; /* title stays put when the tally picture appears */
-    gap: 6px;
-    min-height: 56px;
-    padding: 4px 10px 0;
+    gap: 1.5cqw;
+    min-height: 28cqw; /* tall enough for the title and the ALL picture, no taller */
+    padding: 2px 5cqw;
+    box-sizing: border-box;
 }
 
 /* Same lettering as the game table header */
@@ -1912,9 +1951,11 @@
     font-stretch: ultra-expanded;
     font-weight: bold;
     text-transform: uppercase;
-    color: lime;
-    line-height: 1.1;
-    font-size: 1.1rem;
+    color: var(--lime-text, lime);
+    line-height: 1;
+    /* Sized from the panel width (cqw) so it fills the header next to the ALL picture */
+    font-size: 21cqw;
+    white-space: nowrap;
     text-align: left;
 }
 
@@ -1922,9 +1963,10 @@
    hand won). The artwork only fills the middle of a square image, so trim the empty
    space above and below it. */
 .team-panel__tally {
-    height: 84px;
-    width: 84px;
-    margin: -16px 0;
+    height: 26cqw;
+    width: 26cqw;
+    flex: 0 0 auto;
+    margin: -3cqw 0;
     object-fit: contain;
 }
 
@@ -1985,17 +2027,6 @@
     }
     .team-panel--right {
         right: 4px;
-    }
-    .team-panel__title {
-        font-size: 0.95rem;
-    }
-    .team-panel__header {
-        padding: 4px 6px 0;
-    }
-    .team-panel__tally {
-        height: 56px;
-        width: 56px;
-        margin: -10px 0;
     }
     .team-panel__status {
         font-size: 10px;

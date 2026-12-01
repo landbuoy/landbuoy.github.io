@@ -450,14 +450,12 @@ class GameTableWindowManager {
     updateBidWinnerHeader(playerIndex, bid) {
         const nameElement = document.getElementById(`player-name-${playerIndex}`);
         if (nameElement) {
-            // Get the original player name and relationship
-            const player = this.game.players[playerIndex];
-            const relationship = this.game.getPlayerRelationship(playerIndex);
-            const originalName = `${player.name} (${relationship})`;
+            // Bidding is over, so the card shows just the planet name
+            const originalName = this.game.players[playerIndex].name;
             
             // Update the name element to include the bid information
             nameElement.textContent = `${originalName} - won bid for: ${bid}`;
-            nameElement.style.color = 'lime';
+            nameElement.style.color = 'var(--lime-text, lime)';
             nameElement.style.fontWeight = 'bold';
         }
     }
@@ -468,11 +466,11 @@ class GameTableWindowManager {
             // trumpSuit is display text: "4's" for a suit, or "No Trumps"
             const trumpText = trumpSuit === trumpLabel(NO_TRUMP) ? trumpSuit : `Trumps: ${trumpSuit}`;
             if (trumpSuit && currentSuit !== null) {
-                titleElement.textContent = `${trumpText} -- Follow Suit: ${currentSuit}'s`;
+                titleElement.textContent = `${trumpText} - Follow Suit: ${currentSuit}'s`;
             } else if (trumpSuit) {
                 titleElement.textContent = trumpText;
             } else {
-                titleElement.textContent = 'Game Table';
+                titleElement.textContent = '42';
             }
         }
     }
@@ -480,7 +478,14 @@ class GameTableWindowManager {
     resetGameTableHeader() {
         const titleElement = this.gameTableWindow?.querySelector('.game-table-title');
         if (titleElement) {
-            titleElement.textContent = 'Game Table -- Bidding';
+            titleElement.textContent = '42 - Bid for the lead';
+        }
+    }
+    
+    showPickTrumpHeader() {
+        const titleElement = this.gameTableWindow?.querySelector('.game-table-title');
+        if (titleElement) {
+            titleElement.textContent = '42 - Pick trump suit';
         }
     }
     
@@ -530,65 +535,8 @@ class GameTableWindowManager {
         this.gameTableWindow.className = 'game-table-window ftModalContainer ftModalContainer--gameTable';
         this.gameTableWindow.id = 'game-table-window';
         
-        // Generate random color for box-shadow
-        const colors = [
-            '#ff6347', // tomato
-            '#ff9966', // orange
-            '#9999ff', // light blue
-            '#cc66ff', // purple
-            '#ff99ff', // pink
-            '#99ff66', // light green
-            '#66ff99', // mint
-            '#33ccff', // sky blue
-            '#0066ff', // blue
-            '#ff6b6b', // coral
-            '#4ecdc4', // turquoise
-            '#45b7d1', // steel blue
-            '#96ceb4', // sage
-            '#feca57', // yellow
-            '#ff9ff3', // light pink
-            '#54a0ff', // electric blue
-            '#5f27cd', // purple
-            '#00d2d3', // cyan
-            '#ff9f43', // orange
-            '#10ac84'  // emerald
-        ];
-        const randomColor = colors[Math.floor(Math.random() * colors.length)];
-        this.gameTableWindow.style.boxShadow = `0px 0px 32px ${randomColor}`;
-        
-        // Generate complementary color for aquaButton
-        const hexToRgb = (hex) => {
-            const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
-            return result ? {
-                r: parseInt(result[1], 16),
-                g: parseInt(result[2], 16),
-                b: parseInt(result[3], 16)
-            } : null;
-        };
-        
-        const rgbToHex = (r, g, b) => {
-            return "#" + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
-        };
-        
-        const getComplementaryColor = (hex) => {
-            const rgb = hexToRgb(hex);
-            if (!rgb) return '#04c204'; // fallback to green
-            
-            // Calculate complementary color (opposite on color wheel)
-            const complementaryRgb = {
-                r: 255 - rgb.r,
-                g: 255 - rgb.g,
-                b: 255 - rgb.b
-            };
-            
-            return rgbToHex(complementaryRgb.r, complementaryRgb.g, complementaryRgb.b);
-        };
-        
-        const complementaryColor = getComplementaryColor(randomColor);
-        
-        // Store colors for later use when creating the aquaButton
-        this.gameTableWindow.dataset.boxShadowColor = randomColor;
-        this.gameTableWindow.dataset.aquaButtonColor = complementaryColor;
+        // The halo and close button come from CSS: the same page-inverted color the main
+        // page's modals use (--morph-start), so nothing is generated here.
         
         // Position in center of screen
         const viewportWidth = Math.max(document.documentElement.clientWidth || 0, window.innerWidth || 0, document.body.clientWidth || 0);
@@ -622,8 +570,8 @@ class GameTableWindowManager {
         // Create window content with 4-square grid
         this.gameTableWindow.innerHTML = `
             <div class="game-table-header ftModalHeader">
-                <div class="aquaButton aquaButton--gameTable" style="background: ${this.gameTableWindow.dataset.aquaButtonColor}; box-shadow: 0px 5px 10px ${this.gameTableWindow.dataset.boxShadowColor};">×</div>
-                <h3 class="game-table-title ftModalTitle">Game Table</h3>
+                <div class="aquaButton aquaButton--gameTable">X</div>
+                <h3 class="game-table-title ftModalTitle">42 - Bid for the lead</h3>
                 <button id="play-domino" class="btn" disabled style="font-size: 11px; margin-left: 10px;">Play Domino</button>
                 <button id="game-table-play-next-trick-btn" class="btn game-table-play-next-trick-btn" style="display: none; font-size: 11px;">Next Trick</button>
                 <button id="game-table-shuffle-next-hand-btn" class="btn game-table-shuffle-next-hand-btn" style="display: none; font-size: 11px;">New Hand</button>
@@ -635,7 +583,7 @@ class GameTableWindowManager {
                         <div class="role-label">LEADER</div>
                         <div class="player-slot" id="player-slot-0">
                             <div class="player-slot-header">
-                                <h4 class="player-name" id="player-name-0">${playerNames[0]} (${playerRelationships[0]})</h4>
+                                <h4 class="player-name" id="player-name-0">${this.game.getPlayerTableLabel(0)}</h4>
                                 <div class="player-role" id="player-role-0">Bidding...</div>
                             </div>
                             <div class="player-slot-content">
@@ -675,7 +623,7 @@ class GameTableWindowManager {
                         <div class="role-label">SETTER 1</div>
                         <div class="player-slot" id="player-slot-1">
                             <div class="player-slot-header">
-                                <h4 class="player-name" id="player-name-1">${playerNames[1]} (${playerRelationships[1]})</h4>
+                                <h4 class="player-name" id="player-name-1">${this.game.getPlayerTableLabel(1)}</h4>
                                 <div class="player-role" id="player-role-1">Bidding...</div>
                             </div>
                             <div class="player-slot-content">
@@ -695,7 +643,7 @@ class GameTableWindowManager {
                         <div class="role-label">SUPPORTER</div>
                         <div class="player-slot" id="player-slot-2">
                             <div class="player-slot-header">
-                                <h4 class="player-name" id="player-name-2">${playerNames[2]} (${playerRelationships[2]})</h4>
+                                <h4 class="player-name" id="player-name-2">${this.game.getPlayerTableLabel(2)}</h4>
                                 <div class="player-role" id="player-role-2">Bidding...</div>
                             </div>
                             <div class="player-slot-content">
@@ -715,7 +663,7 @@ class GameTableWindowManager {
                         <div class="role-label">SETTER 2</div>
                         <div class="player-slot" id="player-slot-3">
                             <div class="player-slot-header">
-                                <h4 class="player-name" id="player-name-3">${playerNames[3]} (${playerRelationships[3]})</h4>
+                                <h4 class="player-name" id="player-name-3">${this.game.getPlayerTableLabel(3)}</h4>
                                 <div class="player-role" id="player-role-3">Bidding...</div>
                             </div>
                             <div class="player-slot-content">
@@ -765,6 +713,8 @@ class GameTableWindowManager {
         // Add to main body
         document.body.appendChild(this.gameTableWindow);
         this.isOpen = true;
+        document.body.classList.remove('ft-table-closed');
+        document.body.classList.add('ft-table-open'); // hides the Play 42 button
         
         // Set up event listeners for human player interactions
         this.setupHumanPlayerEventListeners();
@@ -936,37 +886,13 @@ class GameTableWindowManager {
             this.gameTableWindow.remove();
             this.gameTableWindow = null;
             this.isOpen = false;
+            // Hide the team panels and the dominoes too; they come back, where they were left,
+            // when the table is reopened
+            document.body.classList.add('ft-table-closed');
+            document.body.classList.remove('ft-table-open'); // the Play 42 button is back
             // Stop all audio when closing window
             this.stopBirdAudio();
-            this.addReopenButton();
         }
-    }
-    
-    addReopenButton() {
-        let container = document.getElementById('window-controls-container');
-        if (!container) {
-            container = document.createElement('div');
-            container.id = 'window-controls-container';
-            container.className = 'window-controls-container';
-            document.body.appendChild(container);
-        }
-        
-        // Remove existing reopen button if any
-        const existingButton = container.querySelector('.game-table-reopen-btn');
-        if (existingButton) {
-            existingButton.remove();
-        }
-        
-        // Create new reopen button
-        const reopenButton = document.createElement('button');
-        reopenButton.className = 'game-table-reopen-btn';
-        reopenButton.textContent = 'Game Table';
-        reopenButton.addEventListener('click', () => {
-            this.reopenGameTableWindow();
-        });
-        
-        container.appendChild(reopenButton);
-        container.style.display = 'flex';
     }
     
     reopenGameTableWindow() {
@@ -977,14 +903,6 @@ class GameTableWindowManager {
         await this.restoreCurrentGameState();
         }, 100);
         
-        // Remove reopen button
-        const reopenButton = document.querySelector('.game-table-reopen-btn');
-        if (reopenButton) {
-            reopenButton.remove();
-        }
-        
-        // Hide container if no buttons remain
-        this.updateButtonContainerVisibility();
     }
     
     async restoreCurrentGameState() {
@@ -992,25 +910,44 @@ class GameTableWindowManager {
         console.log('Current trick:', this.game.currentTrick);
         console.log('Current trick plays:', this.game.currentTrick?.plays);
         
+        // Until the hand is being played, the trump, roles and last trick still on the game
+        // object belong to the previous hand, so they must not be drawn
+        const phase = this.game.currentPhase;
+        const inBidding = phase === 'bidding' || phase === 'waiting';
+        const handInPlay = phase === 'playing';
+        
         // Restore player names and roles
         for (let i = 0; i < 4; i++) {
             const player = this.game.players[i];
             if (player) {
-                const relationship = this.game.getPlayerRelationship(i);
-                const playerNameWithRelationship = `${player.name} (${relationship})`;
-                this.updatePlayerName(i, playerNameWithRelationship);
-                this.updatePlayerRole(i, player.role || 'Bidding...');
+                // The long label ("You are ...") is for bidding; afterwards just the planet name
+                this.updatePlayerName(i, inBidding ? this.game.getPlayerTableLabel(i) : player.name);
+                this.updatePlayerRole(i, (handInPlay && player.role) || 'Bidding...');
             }
         }
         
-        // Restore trump suit and current suit in header if a hand is in progress
-        if (this.game.trump !== null && this.game.trump !== undefined) {
+        // Bids already made in this round of bidding
+        if (inBidding && this.game.bidHistory) {
+            for (let i = 0; i < 4; i++) {
+                const bid = this.game.bidHistory[this.game.formatPlayerNameWithRelationship(this.game.players[i])];
+                if (bid !== undefined) this.updatePlayerBid(i, bid);
+            }
+        }
+        
+        // Header: bidding, picking trump, or the hand in progress
+        if (inBidding) {
+            this.resetGameTableHeader();
+        } else if (phase === 'trump-selection') {
+            this.showPickTrumpHeader();
+            // The human is the one picking trump
+            this.showTrumpSelection(0);
+        } else if (this.game.trump !== null && this.game.trump !== undefined) {
             const currentSuit = this.game.currentTrick?.currentSuit;
             this.updateGameTableHeader(trumpLabel(this.game.trump), currentSuit);
         }
         
-        // Restore any current domino displays
-        if (this.game.currentTrick && this.game.currentTrick.playedDominoes) {
+        // Restore any current domino displays (only the hand in play has any)
+        if (handInPlay && this.game.currentTrick && this.game.currentTrick.playedDominoes) {
             console.log('Restoring domino displays for', this.game.currentTrick.playedDominoes.length, 'plays');
             for (let i = 0; i < this.game.currentTrick.playedDominoes.length; i++) {
                 const [domino, playerIdx, playedEnds] = this.game.currentTrick.playedDominoes[i];
@@ -1094,9 +1031,14 @@ class GameTableWindowManager {
     }
     
     updatePlayerRole(playerIndex, role) {
+        // The card's top-left label already names the role (LEADER, SETTER 1, ...), so once
+        // roles are known this badge says who the player is instead (YOU, PARTNER, THEM 1, THEM 2).
+        // Before that it keeps showing the bidding status.
         const roleElement = document.getElementById(`player-role-${playerIndex}`);
         if (roleElement) {
-            roleElement.textContent = role;
+            roleElement.textContent = (!role || role === 'Bidding...')
+                ? 'Bidding...'
+                : this.game.getPlayerSeatLabel(playerIndex);
         }
     }
     
@@ -1108,31 +1050,30 @@ class GameTableWindowManager {
             
             // Style the bid display
             if (bid !== 'pass') {
-                roleElement.style.color = 'lime';
+                roleElement.style.color = 'var(--lime-text, lime)';
                 roleElement.style.fontWeight = 'bold';
             } else {
-                roleElement.style.color = '#0000ff';
+                roleElement.style.color = 'var(--lime-text, lime)';
                 roleElement.style.fontWeight = 'normal';
             }
         }
     }
     
-    clearPlayerBid(playerIndex) {
+    clearPlayerBid(playerIndex, biddingOver = false) {
         const roleElement = document.getElementById(`player-role-${playerIndex}`);
         if (roleElement) {
             roleElement.textContent = 'Bidding...';
-            roleElement.style.color = '#0000ff';
+            roleElement.style.color = 'var(--lime-text, lime)';
             roleElement.style.fontWeight = 'normal';
         }
         
         // Reset player name element to original state
         const nameElement = document.getElementById(`player-name-${playerIndex}`);
         if (nameElement) {
-            const player = this.game.players[playerIndex];
-            const relationship = this.game.getPlayerRelationship(playerIndex);
-            const originalName = `${player.name} (${relationship})`;
+            // Long label while bidding ("You are Mars"); just the planet name once bidding is over
+            const originalName = biddingOver ? this.game.players[playerIndex].name : this.game.getPlayerTableLabel(playerIndex);
             nameElement.textContent = originalName;
-            nameElement.style.color = 'lime';
+            nameElement.style.color = 'var(--lime-text, lime)';
             nameElement.style.fontWeight = 'normal';
         }
     }
@@ -1664,12 +1605,6 @@ const PlayerRole = {
 // domino's numeric ends, which keeps isTrump() false for every domino.
 // How long the "Game Over" result stays up before the page resets to its unopened state
 const GAME_OVER_RESET_DELAY_MS = 5000;
-
-// The Play 42 button on the main page is hidden while a game is open
-function setLauncherVisible(visible) {
-    const launcher = document.querySelector('.button--fortytwo');
-    if (launcher) launcher.style.display = visible ? '' : 'none';
-}
 
 const NO_TRUMP = 'none';
 
@@ -4236,6 +4171,23 @@ class Game {
         return `${player.name} (${relationship})`;
     }
     
+    getPlayerSeatLabel(playerIdx) {
+        // Short tag for the badge on a player's card: who that player is to the human player
+        if (playerIdx === 0) return 'PLAYER';
+        if (playerIdx === 2) return 'PARTNER';
+        return playerIdx === 1 ? 'THEM 1' : 'THEM 2';
+    }
+    
+    getPlayerTableLabel(playerIdx) {
+        // The label shown on the game table's player boxes. (formatPlayerNameWithRelationship
+        // is also used as a lookup key for bids and history, so it keeps its own format.)
+        const player = this.players[playerIdx];
+        const name = player && player.name ? player.name : `Player ${playerIdx}`;
+        if (playerIdx === 0) return `You are ${name}`;
+        if (playerIdx === 2) return `Your partner is ${name}`;
+        return `They are ${name}`;
+    }
+    
     resetHandTracking() {
         // Reset tracking for a new hand
         this.playedDominoesThisHand = [];
@@ -4362,10 +4314,17 @@ class Game {
             existingButton.remove();
         }
         
+        // Only offer the previous hands once a hand has been played, and not while the
+        // previous-hands window itself is open (it brings the button back when it closes)
+        if (this.handHistory.length === 0 || this.scoreboardHistoryModal) {
+            if (this.gameTableManager) this.gameTableManager.updateButtonContainerVisibility();
+            return;
+        }
+        
         // Create new history button
         const historyButton = document.createElement('button');
         historyButton.className = 'history-btn';
-        historyButton.textContent = 'Scorecard';
+        historyButton.textContent = '42 Previous Hands';
         historyButton.style.cursor = 'pointer';
         historyButton.style.pointerEvents = 'auto';
         
@@ -4430,12 +4389,6 @@ class Game {
         
         // Clean up any existing game table window and reopen button
         if (this.gameTableManager) {
-            // Remove any existing reopen button
-            const existingReopenButton = document.querySelector('.game-table-reopen-btn');
-            if (existingReopenButton) {
-                existingReopenButton.remove();
-            }
-            
             // Close existing game table window if it exists
             if (this.gameTableManager.gameTableWindow) {
                 this.gameTableManager.closeGameTableWindow();
@@ -4445,16 +4398,10 @@ class Game {
         // Create game table window
         this.gameOver = false;
         this.gameTableManager.createGameTableWindow();
-        // closeGameTableWindow() above may have re-added the reopen button
-        const staleReopenButton = document.querySelector('.game-table-reopen-btn');
-        if (staleReopenButton) {
-            staleReopenButton.remove();
-        }
-        
         // Show the US (left) and THEM (right) panels for the length of the game
         this.teamPanels.show();
         
-        // Add history button (independent of game table state)
+        // Previous-hands button (only shows once a hand has been played)
         this.addHistoryButton();
         
         // Hide start game button
@@ -4647,7 +4594,7 @@ class Game {
             // Fallback to text display if image fails to load
             content.innerHTML = `
                 <div style="
-                    color: lime;
+                    color: var(--lime-text, lime);
                     font-size: ${isMobile ? '16px' : '24px'};
                     font-weight: bold;
                     text-align: center;
@@ -5353,6 +5300,7 @@ class Game {
     
     showTrumpSelection(suggestedTrump) {
         this.currentPhase = 'trump-selection';
+        this.gameTableManager.showPickTrumpHeader();
         
         // Add trump selection prompt to human player window
         this.gameTableManager.addPlayerMessage(0, "Select a trump suit, or No Trumps", 'action');
@@ -5745,6 +5693,8 @@ class Game {
     finishHand() {
         // Save hand history before determining winner
         this.saveHandHistory();
+        // The previous-hands button appears once a hand has been played
+        this.addHistoryButton();
         
         // Determine hand winner
         const bidTeam = this.teams['Us'].some(p => this.formatPlayerNameWithRelationship(p) === this.bidWinner) ? 'Us' : 'Them';
@@ -5835,6 +5785,7 @@ class Game {
             }
             tableManager.isOpen = false;
         }
+        document.body.classList.remove('ft-table-closed', 'ft-table-open');
         
         if (this.teamPanels) this.teamPanels.remove();
         
@@ -5845,12 +5796,10 @@ class Game {
         }
         
         // Remove the floating buttons (Game Table, Scorecard)
-        document.querySelectorAll('.game-table-reopen-btn, .history-btn')
+        document.querySelectorAll('.history-btn')
             .forEach(button => button.remove());
         const controls = document.getElementById('window-controls-container');
         if (controls) controls.style.display = 'none';
-        
-        setLauncherVisible(true);
     }
     
     startNewHand() {
@@ -5980,8 +5929,8 @@ class Game {
         this.players.forEach((player, index) => {
             this.gameTableManager.clearPlayerMessages(index);
             this.gameTableManager.hideBidInput(index);
-            // Clear bidding display from player window headers
-            this.gameTableManager.clearPlayerBid(index);
+            // Clear bidding display from player window headers; names drop the long label
+            this.gameTableManager.clearPlayerBid(index, true);
         });
         
         // Set trump and winner info
@@ -6072,42 +6021,7 @@ class Game {
         this.scoreboardHistoryModal.className = 'ftModalContainer ftModalContainer--scoreboard';
         this.scoreboardHistoryModal.id = 'scoreboard-history-modal';
         
-        // Generate random color for this modal
-        const colors = ['#ff6b6b', '#4ecdc4', '#45b7d1', '#96ceb4', '#feca57', '#ff9ff3', '#54a0ff', '#5f27cd', '#00d2d3', '#ff9f43'];
-        const randomColor = colors[Math.floor(Math.random() * colors.length)];
-        
-        // Helper functions for color conversion
-        const hexToRgb = (hex) => {
-            const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
-            return result ? {
-                r: parseInt(result[1], 16),
-                g: parseInt(result[2], 16),
-                b: parseInt(result[3], 16)
-            } : null;
-        };
-        
-        const rgbToHex = (r, g, b) => {
-            return "#" + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
-        };
-        
-        const getComplementaryColor = (hex) => {
-            const rgb = hexToRgb(hex);
-            if (!rgb) return '#04c204'; // fallback to green
-            
-            // Calculate complementary color (opposite on color wheel)
-            const complementaryRgb = {
-                r: 255 - rgb.r,
-                g: 255 - rgb.g,
-                b: 255 - rgb.b
-            };
-            
-            return rgbToHex(complementaryRgb.r, complementaryRgb.g, complementaryRgb.b);
-        };
-        
-        const complementaryColor = getComplementaryColor(randomColor);
-        
-        // Apply box shadow to the modal (like other windows)
-        this.scoreboardHistoryModal.style.boxShadow = `0px 0px 32px ${randomColor}`;
+        // Halo and close button come from CSS (the page's inverted color, as on the main page's modals)
         
         // Position in center of screen
         const viewportWidth = Math.max(document.documentElement.clientWidth || 0, window.innerWidth || 0, document.body.clientWidth || 0);
@@ -6126,7 +6040,7 @@ class Game {
         // Create modal content
         this.scoreboardHistoryModal.innerHTML = `
             <header class="ftModalHeader">
-                <div class="aquaButton aquaButton--scoreboard" style="background: ${complementaryColor}; box-shadow: 0px 5px 10px ${randomColor};">×</div>
+                <div class="aquaButton aquaButton--scoreboard">X</div>
                 <h2 class="ftModalTitle">Scorecard - Us: <span id="scorecard-us-score">${this.scores[0]}</span> Them: <span id="scorecard-them-score">${this.scores[1]}</span></h2>
             </header>
             <div class="ftModalInner">
@@ -6451,10 +6365,11 @@ class Game {
 // ---------------------------------------------------------------------------
 // Public entry point for the main page
 // ---------------------------------------------------------------------------
-// The game is created lazily the first time the 5-5 domino button is clicked.
+// The game is created lazily the first time the Play 42 button is clicked.
 // Clicking again later starts a fresh game only if there is no game in
 // progress (none yet, or the last one is over); otherwise it brings the
-// current game table back, so a stray click can't wipe a game mid-hand.
+// game table back, so a stray click can't wipe a game mid-hand. The button is
+// hidden while the table is open and returns when the table is closed.
 let game = null;
 
 window.Fortytwo = {
@@ -6471,7 +6386,6 @@ window.Fortytwo = {
             return;
         }
         game.startNewGame();
-        setLauncherVisible(false);
     }
 };
 

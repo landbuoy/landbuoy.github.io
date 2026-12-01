@@ -118,9 +118,27 @@ $(document).ready(function () {
   // ---------------------------------------------------------------------
   // Random color scheme
   // ---------------------------------------------------------------------
+  // The page background can be any color. Lime green (hue 120) is the site's text/accent color,
+  // so when the background lands within 25 degrees of lime on the color wheel the lime text turns
+  // black instead (the --lime-text variable). Grays have no real hue, so they never count.
+  var LIME_HUE = 120;
+  var LIME_HUE_MARGIN = 25; // degrees either side of lime (hues 95 to 145)
+  function isNearLime(hexTripletColor) {
+    var n = parseInt(hexTripletColor.substring(1), 16);
+    var r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+    var max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+    if (d < 0.1) return false; // too gray to have a recognizable hue
+    var h;
+    if (max === r) h = ((g - b) / d) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h = ((h * 60) + 360) % 360;
+    return Math.abs(h - LIME_HUE) <= LIME_HUE_MARGIN;
+  }
   function randomColor() {
-    var color = Math.floor(Math.random() * 0x1000000); // 0x0 - 0xFFFFFF
-    return "#" + ("000000" + color.toString(16)).slice(-6);
+    var color;
+    color = "#" + ("000000" + Math.floor(Math.random() * 0x1000000).toString(16)).slice(-6); // 0x0 - 0xFFFFFF
+    return color;
   }
 
   function invertColor(hexTripletColor) {
@@ -130,6 +148,13 @@ $(document).ready(function () {
   }
 
   var c1 = randomColor();
+
+  // Lime text turns black when the background is within 25 degrees of lime
+  var limeText = isNearLime(c1) ? "#000000" : "lime";
+  document.documentElement.style.setProperty("--lime-text", limeText);
+  // (boxes filled with the inverted color reset --lime-text to lime; fields on the page color restore this one)
+  document.documentElement.style.setProperty("--lime-text-page", limeText);
+
   var c2 = invertColor(c1);
 
   $(".mainContainer").css("background-color", c1);

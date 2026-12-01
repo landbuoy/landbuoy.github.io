@@ -134,7 +134,7 @@ ol{margin:0;padding:0}table td,table th{padding:0}.c5{color:#0000ff;font-weight:
   display: inline-block;
   margin: 8px;
   border: 1px solid lime;
-  color: lime;
+  color: var(--lime-text, lime);
   background-color: black;   
   text-align: center; 
 }
@@ -143,7 +143,7 @@ ol{margin:0;padding:0}table td,table th{padding:0}.c5{color:#0000ff;font-weight:
   display: inline-block;
   margin: 8px;
   border: 1px solid lime;
-  color: lime;
+  color: var(--lime-text, lime);
   background-color: black;
   text-align: center;
   text-decoration: none;
@@ -266,7 +266,7 @@ ol{margin:0;padding:0}table td,table th{padding:0}.c5{color:#0000ff;font-weight:
   display: inline-block;
   margin: 8px;
   border: 1px solid lime;
-  color: lime;
+  color: var(--lime-text, lime);
   background-color: black;   
   text-align: center; 
 }
@@ -980,7 +980,7 @@ ol{margin:0;padding:0}table td,table th{padding:0}.c5{color:#0000ff;font-weight:
 /* Aqua buttons */
 
 .aquaButton {
-  color: lime; /* the X is always lime, whatever color the header text takes */
+  color: var(--lime-text, lime); /* the X is lime (black on a lime-ish page), whatever color the header text takes */
   width: 1.5rem;
   height: 1.5rem;
   flex: 0 0 auto; /* stays a circle when a flex header (the game windows) is narrow */
