@@ -5731,11 +5731,12 @@ class Game {
         
         const cap = Math.min(42, Math.floor(estimate));
         
-        // Partner already holds the bid: only take it if we look clearly stronger
+        // Partner already holds the bid: only take it if our hand is in a higher strength tier
+        // (30-31 < 32-36 < 37+), i.e. we cover a count domino that their bid doesn't promise
         if (partnerIsLeader) {
-            if (cap >= this.currentBid + 3) {
-                const bid = isDealer ? this.currentBid + 1 : cap;
-                console.log(`${name}: Much stronger than partner's ${partnerBid}, bidding ${bid}`);
+            if (cap > this.currentBid && this.getBidTier(cap) > this.getBidTier(partnerBid)) {
+                const bid = cap >= 42 ? 42 : (isDealer ? this.currentBid + 1 : this.chooseBidAmount(cap, this.currentBid));
+                console.log(`${name}: Stronger tier than partner's ${partnerBid}, bidding ${bid}`);
                 say(`Bidding ${bid}`, 'action');
                 return bid;
             }
@@ -5750,11 +5751,33 @@ class Game {
             return 'pass';
         }
         
-        // Bidding is a single round, so bid the full amount, except the dealer who just needs one more
-        const bid = isDealer ? this.currentBid + 1 : cap;
+        // Bid the lowest amount that still signals our strength tier (the dealer just needs one more)
+        const bid = cap >= 42 ? 42 : (isDealer ? this.currentBid + 1 : this.chooseBidAmount(cap, this.currentBid));
         console.log(`${name}: Hand worth about ${cap}, bidding ${bid}`);
         say(`Bidding ${bid}`, 'action');
         return bid;
+    }
+    
+    // Bids signal how much count a hand can afford to lose, not the exact point estimate:
+    //   30-31: can't promise to cover a 10 count
+    //   32-36: covers all the 10 counts (a bid of 32 already says so)
+    //   37+:   also covers the 5 counts
+    // So a hand worth 32-36 opens at 32 and a hand worth 37+ opens at 36 (the top of the 10-count tier).
+    // When someone has already bid that high, go just one above, never beyond what the hand is worth.
+    // Assumes cap > currentBid (checked by the caller).
+    chooseBidAmount(cap, currentBid) {
+        if (cap >= 42) return 42;  // a hand worth all 42 always bids 42
+        let signal = BID_MIN;
+        if (cap >= 37) signal = 36;
+        else if (cap >= 32) signal = 32;
+        return Math.min(cap, Math.max(signal, currentBid + 1));
+    }
+    
+    // Strength tier of a bid or estimate: 0 = 30-31, 1 = 32-36 (covers the 10 counts), 2 = 37+ (covers the 5 counts too)
+    getBidTier(points) {
+        if (points >= 37) return 2;
+        if (points >= 32) return 1;
+        return 0;
     }
     
     getPartnerName(currentPlayer) {
