@@ -209,7 +209,10 @@ class TeamPanelManager {
                 <div class="team-panel__status"></div>
                 <div class="team-panel__tricks"></div>
             `;
-            document.body.appendChild(panel);
+            // First child of the page container: the panels are then the very back of the page
+            // (z-index 0 in the CSS, and earlier than the modals in the stacking order)
+            const host = document.querySelector('.mainContainer') || document.body;
+            host.insertBefore(panel, host.firstChild);
             this.panels[team] = panel;
         });
         this.layout();

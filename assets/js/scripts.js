@@ -1,8 +1,9 @@
 $(document).ready(function () {
 
-  // Draggable modals (the color data modal can only be dragged by its header)
-  $(".modalContainer").not(".modalContainer--colorData").draggable();
-  $(".modalContainer--colorData").draggable({ handle: ".modalHeader" });
+  // Draggable modals (the color data and CV modals can only be dragged by their headers,
+  // so their text can be selected and their content scrolled)
+  $(".modalContainer").not(".modalContainer--colorData, .modalContainer--resume").draggable();
+  $(".modalContainer--colorData, .modalContainer--resume").draggable({ handle: ".modalHeader" });
 
   // Shrink a modal title's font until it fits inside its header.
   // Must run while the modal is visible, because hidden elements have no width.
@@ -27,6 +28,22 @@ $(document).ready(function () {
       });
     $(this).css("zIndex", "9999");
   });
+  // Clicks inside an iframe (the Bandcamp players) never reach the page, so the click handler
+  // above can't raise that modal. Focus moving into the iframe makes the window blur, which
+  // is the signal to bring the modal that holds it to the front.
+  $(window).on("blur", function () {
+    setTimeout(function () {
+      var active = document.activeElement;
+      if (active && active.tagName === "IFRAME") {
+        var $modal = $(active).closest(".modalContainer");
+        if ($modal.length) {
+          $(".modalContainer").not($modal).css("zIndex", "0");
+          $modal.css("zIndex", "9999");
+        }
+      }
+    }, 0);
+  });
+
   // Resume modal
   $(".button--resume").click(function () {
     $(".modalContainer").css("zIndex", "0");

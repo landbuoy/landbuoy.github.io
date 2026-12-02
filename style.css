@@ -112,6 +112,11 @@ ol{margin:0;padding:0}table td,table th{padding:0}.c5{color:#0000ff;font-weight:
   justify-self: end; /* sits right next to the logo box */
 }
 
+/* the Home button on the gallery pages sits where the color data button is on the main page */
+.titleBar .button--home {
+  margin: 0;
+}
+
 .titleBar .button--resume {
   grid-column: 3;
   justify-self: start; /* sits right next to the logo box */
@@ -130,23 +135,40 @@ ol{margin:0;padding:0}table td,table th{padding:0}.c5{color:#0000ff;font-weight:
 }
 
 
-.button--info {
-  display: inline-block;
+/* Gallery page nav buttons (Home, List of Works, ...) match the CV button on the main page
+   (.button--resume below): inverted-color fill, page-color text, logo font. */
+.button.button--home,
+.button.button--info,
+.button.button--waaaves,
+.button.button--waaavesApp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: auto;
+  height: 44px;
   margin: 8px;
+  padding: 0 0.75rem;
   border: 1px solid lime;
-  color: var(--lime-text, lime);
-  background-color: black;   
-  text-align: center; 
-}
-
-.button--home {
-  display: inline-block;
-  margin: 8px;
-  border: 1px solid lime;
-  color: var(--lime-text, lime);
-  background-color: black;
+  background-color: var(--morph-start, black);
+  color: var(--page-bg, #000000);
+  font-family: "MingLiU", serif;
+  font-style: italic;
+  font-stretch: ultra-expanded;
+  font-weight: bold;
+  font-size: 1.5rem;
+  line-height: 1.1;
+  white-space: nowrap;
   text-align: center;
   text-decoration: none;
+  cursor: pointer;
+}
+
+.button--home:hover,
+.button--info:hover,
+.button--waaaves:hover,
+.button--waaavesApp:hover {
+  box-shadow: 0px 0px 32px var(--morph-start, #ff6347);
 }
 
 /* Glyphs placed in the nav line up with the top of the row */
@@ -513,6 +535,62 @@ ol{margin:0;padding:0}table td,table th{padding:0}.c5{color:#0000ff;font-weight:
   height: 80vh;
   box-shadow: 0px 0px 32px #ff6347;
   animation: morphFromInverse 180s infinite;
+}
+
+/* Video Waaaves guide modal: wider than the others, since the guide has tables */
+.modalContainer--waaavesGuide {
+  display: none;
+  top: 10%;
+  left: 20%;
+  width: 60%;
+  height: 80vh;
+  box-shadow: 0px 0px 32px #ff6347;
+  animation: morphFromInverse 180s infinite;
+}
+
+/* The rendered markdown */
+.waaavesGuide {
+  color: #000000;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.waaavesGuide h1 { font-size: 1.6rem; margin: 1rem 0 0.5rem; }
+.waaavesGuide h2 { font-size: 1.3rem; margin: 1.6rem 0 0.5rem; border-bottom: 1px solid #000000; }
+.waaavesGuide h3 { font-size: 1.1rem; margin: 1.2rem 0 0.4rem; }
+.waaavesGuide p { margin: 0.6rem 0; }
+.waaavesGuide hr { border: 0; border-top: 1px solid #000000; margin: 1.2rem 0; }
+.waaavesGuide ul, .waaavesGuide ol { padding-left: 1.4rem; }
+.waaavesGuide code {
+  font-family: "Courier New", monospace;
+  font-size: 0.9em;
+  background: rgba(255, 255, 255, 0.55);
+  padding: 0 0.25em;
+}
+.waaavesGuide pre {
+  background: rgba(255, 255, 255, 0.55);
+  padding: 0.6rem 0.8rem;
+  overflow-x: auto;
+  overflow-wrap: normal;
+}
+.waaavesGuide pre code { background: none; padding: 0; white-space: pre; }
+.waaavesGuide table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  margin: 0.8rem 0;
+}
+.waaavesGuide th, .waaavesGuide td {
+  border: 1px solid #000000;
+  padding: 0.3rem 0.5rem;
+  vertical-align: top;
+  text-align: left;
+}
+.waaavesGuide th { background: rgba(255, 255, 255, 0.4); }
+
+/* The CV modal is dragged by its header only; the body keeps the normal cursor */
+.modalContainer--resume:hover {
+  cursor: default;
 }
 
 /* color data modal */
@@ -1061,15 +1139,21 @@ ol{margin:0;padding:0}table td,table th{padding:0}.c5{color:#0000ff;font-weight:
   background: #0b80f3;
 }
 
-.aquaButton--info {
+.aquaButton--info,
+.aquaButton--waaavesGuide,
+.aquaButton--waaavesApp {
   background: #04c204;
 }
 
-.aquaButton--info:hover {
+.aquaButton--info:hover,
+.aquaButton--waaavesGuide:hover,
+.aquaButton--waaavesApp:hover {
   background: #12ee12;
 }
 
-.aquaButton--info:active {
+.aquaButton--info:active,
+.aquaButton--waaavesGuide:active,
+.aquaButton--waaavesApp:active {
   background: #06c506;
 }
 

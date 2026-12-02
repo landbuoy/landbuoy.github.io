@@ -1923,7 +1923,10 @@ body.ft-table-closed .domino-window {
     border: 1px solid lime;
     color: var(--lime-text, lime);
     font-family: 'Courier New', monospace;
-    z-index: 900;
+    /* The very back of the stack: level 0 like a modal that has been sent back, but placed
+       first inside .mainContainer (see TeamPanelManager.show), so every modal, button and
+       window is painted over them */
+    z-index: 0;
 }
 
 .team-panel--left {

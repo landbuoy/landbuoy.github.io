@@ -6,7 +6,8 @@ $(document).ready(function () {
   // ---------------------------------------------------------------------
   // Draggable modals
   // ---------------------------------------------------------------------
-  $(".modalContainer").draggable();
+  // (the Happy Triangle Video Playground app modal is full of sliders, so waaaves.js makes it draggable by its header only)
+  $(".modalContainer").not(".modalContainer--waaavesApp").draggable();
 
   // Lift up the last clicked modal on vertical stack
   $(".modalContainer").click(function () {
@@ -50,6 +51,7 @@ $(document).ready(function () {
     });
   }
   $(window).on("resize orientationchange", fitModalTitles);
+  window.fitModalTitles = fitModalTitles; // waaaves.js refits the app's long title when it opens
 
   $(".button--info").click(function () {
     $(".modalContainer").css("zIndex", "0");
@@ -99,7 +101,14 @@ $(document).ready(function () {
     if (logo) {
       logo.style.fontSize = ""; // start from the CSS size (50px)
       var size = parseFloat(window.getComputedStyle(logo).fontSize);
-      while (logo.getBoundingClientRect().width > window.innerWidth - 24 && size > 12) {
+      // The Home button sits left of the title (on phones it drops below it). The side columns
+      // are equal so the title stays centered, so the title has to leave room on both sides.
+      var left = document.querySelector(".titleBar__left");
+      var reserved = 0;
+      if (left && !window.matchMedia("(max-width: 640px)").matches) {
+        reserved = 2 * (left.getBoundingClientRect().width + 16);
+      }
+      while (logo.getBoundingClientRect().width > window.innerWidth - 24 - reserved && size > 12) {
         size -= 1;
         logo.style.fontSize = size + "px";
       }
@@ -165,6 +174,8 @@ $(document).ready(function () {
   $(".logoContainer").css("color", c2); // page title uses the inverted color, like the main page logo
   // The shifting modal background cycle starts at the inverted color
   document.documentElement.style.setProperty("--morph-start", c2);
+  // The page color, for text on inverted-color fills (the nav buttons)
+  document.documentElement.style.setProperty("--page-bg", c1);
 
   // ---------------------------------------------------------------------
   // Mobile drag improvements (hold-to-drag)
@@ -173,7 +184,7 @@ $(document).ready(function () {
   var isHoldingToDrag = false;
   var dragStarted = false;
 
-  $(".modalContainer").on("touchstart", function () {
+  $(".modalContainer").not(".modalContainer--waaavesApp").on("touchstart", function () {
     var $element = $(this);
 
     clearTimeout(holdTimer);
@@ -193,7 +204,7 @@ $(document).ready(function () {
     }, 400); // 400ms hold
   });
 
-  $(".modalContainer").on("touchmove", function () {
+  $(".modalContainer").not(".modalContainer--waaavesApp").on("touchmove", function () {
     // Only allow dragging if holding to drag or if already dragging
     if (isHoldingToDrag || dragStarted) {
       dragStarted = true; // jQuery UI handles the drag
@@ -202,7 +213,7 @@ $(document).ready(function () {
     }
   });
 
-  $(".modalContainer").on("touchend touchcancel", function () {
+  $(".modalContainer").not(".modalContainer--waaavesApp").on("touchend touchcancel", function () {
     var $element = $(this);
 
     clearTimeout(holdTimer);
@@ -215,7 +226,7 @@ $(document).ready(function () {
   });
 
   // Prevent text selection during drag on mobile
-  $(".modalContainer").on("selectstart", function (e) {
+  $(".modalContainer").not(".modalContainer--waaavesApp").on("selectstart", function (e) {
     e.preventDefault();
   });
 

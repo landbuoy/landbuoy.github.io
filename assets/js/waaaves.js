@@ -1,0 +1,1729 @@
+// Happy Triangle Video Playground: a WebGL2 port of the openFrameworks feedback app.
+//
+// Pipeline per frame (30 fps):
+//   mixer (ch1 + ch2 + 4 delayed feedback taps, each with geometry / color / key+mix)
+//   -> blur -> sharpen -> canvas, and the result is written (with an x/y skew) into a
+//   30 frame history ring that the feedback taps read from.
+//
+// Inputs (per channel): front / laptop camera, rear camera, or a grab window over this very page, so
+// dragging the page's own modals (their videos, gifs and images) through it moves the picture. The
+// "screen grab" captures the real rendered tab (the browser asks permission); the "page grab" redraws
+// the page's videos, images and modal boxes itself and needs no permission.
+//
+// Left out from the desktop app: texmod blur/sharpen, pixelate, dither, wipe patterns, masks, NDI, MIDI.
+(function ($) {
+  "use strict";
+
+  var REF_W = 640; // pixel-valued controls are authored for a 640 px wide frame
+  var HIST = 30; // history frames, as in the desktop app
+  var FPS = 30;
+
+  // ---------------------------------------------------------------------
+  // Parameter definitions
+  // ---------------------------------------------------------------------
+  function P(id, label, min, max, step, def, o) {
+    var p = { id: id, label: label, type: "range", min: min, max: max, step: step, def: def };
+    for (var k in o || {}) p[k] = o[k];
+    return p;
+  }
+  function SEL(id, label, options, def, o) {
+    var p = { id: id, label: label, type: "select", options: options, def: def, nolfo: 1 };
+    for (var k in o || {}) p[k] = o[k];
+    return p;
+  }
+  function TOG(id, label, def, o) {
+    var p = { id: id, label: label, type: "toggle", def: def || 0, nolfo: 1 };
+    for (var k in o || {}) p[k] = o[k];
+    return p;
+  }
+
+  var PI = Math.PI;
+
+  // mix + key parameters; the same for ch2 (mixed over ch1) and the four feedback taps
+  function mixKeyParams(tm) {
+    var t = tm ? { tm: 1 } : {};
+    return [
+      P("mix", "mix amount", -1.5, 1.5, 0.001, 0, t),
+      SEL("mixType", "mix type", ["lerp", "add / subtract", "difference", "multiply", "dodge"], 0),
+      SEL("mixOv", "overflow", ["clamp", "wrap", "fold"], 0),
+      SEL("keyMode", "key mode", ["luma key", "chroma key"], 0),
+      TOG("keyOrder", "swap key order", 0),
+      P("luma", "luma key level", 0, 1, 0.001, 0, t),
+      P("chR", "chroma key red", 0, 1, 0.001, 0),
+      P("chG", "chroma key green", 0, 1, 0.001, 0),
+      P("chB", "chroma key blue", 0, 1, 0.001, 0),
+      P("thresh", "key threshold", 0, 1.8, 0.001, 0, t),
+      P("soft", "key softness", 0, 1, 0.001, 0)
+    ];
+  }
+
+  var CH_PARAMS = [
+    P("scale", "scale", 0.2, 4, 0.001, 1),
+    P("attH", "hue +/-", -1, 1, 0.001, 0),
+    P("attS", "saturation +/-", -1, 1, 0.001, 0),
+    P("attB", "brightness +/-", -1, 1, 0.001, 0),
+    TOG("invH", "invert hue", 0),
+    TOG("invS", "invert saturation", 0),
+    TOG("invB", "invert brightness", 0),
+    TOG("qOn", "quantize brightness", 0),
+    P("q", "quantize levels", 1, 64, 1, 16, { nolfo: 1 }),
+    TOG("hm", "h mirror", 0),
+    TOG("vm", "v mirror", 0),
+    TOG("flip", "flip picture left/right", 0)
+  ];
+
+  var STAGE_GROUPS = [
+    {
+      name: "Mix and key",
+      params: [P("delay", "delay (frames)", 0, HIST - 1, 1, 0, { nolfo: 1, cpu: 1 })].concat(mixKeyParams(true))
+    },
+    {
+      name: "Geometry",
+      params: [
+        P("offX", "x offset", -320, 320, 0.5, 0, { tm: 1, px: 1 }),
+        P("offY", "y offset", -320, 320, 0.5, 0, { tm: 1, px: 1 }),
+        P("zoom", "zoom (below 1 grows)", 0.5, 1.5, 0.0005, 1, { tm: 1 }),
+        P("rotate", "rotate", -PI, PI, 0.0005, 0, { tm: 1 }),
+        SEL("rotMode", "rotate mode", ["pixel space", "normalised"], 0),
+        P("shA", "shear a", -2, 2, 0.001, 1),
+        P("shB", "shear b", -2, 2, 0.001, 0),
+        P("shC", "shear c", -2, 2, 0.001, 0),
+        P("shD", "shear d", -2, 2, 0.001, 1),
+        P("fishAmt", "fisheye", -0.15, 1, 0.001, 0, { tm: 1 }),
+        P("fishX", "fisheye center x", -1, 1, 0.001, 0),
+        P("fishY", "fisheye center y", -1, 1, 0.001, 0),
+        P("spAmt", "spiral size", 0.05, 4, 0.001, 1),
+        P("spAng", "spiral angle", -6.3, 6.3, 0.001, 0, { tm: 1 }),
+        P("spX", "spiral center x", -1, 1, 0.001, 0),
+        P("spY", "spiral center y", -1, 1, 0.001, 0),
+        P("kSeg", "kaleidoscope segments", 0, 16, 1, 0, { nolfo: 1 }),
+        P("kSlice", "kaleidoscope slice", -PI, PI, 0.001, 0, { tm: 1 }),
+        TOG("hm", "h mirror", 0),
+        TOG("vm", "v mirror", 0),
+        SEL("tor", "edges", ["black", "wrap", "mirror"], 0)
+      ]
+    },
+    {
+      name: "Color",
+      params: [
+        P("shaper", "hue shaper", -1, 1, 0.001, 0, { tm: 1 }),
+        P("offH", "hue offset", -1, 1, 0.0005, 0, { tm: 1 }),
+        P("offS", "saturation offset", -1, 1, 0.001, 0, { tm: 1 }),
+        P("offB", "brightness offset", -1, 1, 0.001, 0, { tm: 1 }),
+        P("attH", "hue attenuate", 0, 2, 0.001, 1, { tm: 1 }),
+        P("attS", "saturation attenuate", 0, 2, 0.001, 1, { tm: 1 }),
+        P("attB", "brightness attenuate", 0, 2, 0.001, 1, { tm: 1 }),
+        P("powH", "hue power", 0.2, 3, 0.001, 1),
+        P("powS", "saturation power", 0.2, 3, 0.001, 1),
+        P("powB", "brightness power", 0.2, 3, 0.001, 1),
+        P("qH", "hue levels", 1, 64, 1, 16, { nolfo: 1 }),
+        P("qS", "saturation levels", 1, 64, 1, 16, { nolfo: 1 }),
+        P("qB", "brightness levels", 1, 64, 1, 16, { nolfo: 1 }),
+        P("qmH", "hue quantize mix", 0, 1, 0.001, 0),
+        P("qmS", "saturation quantize mix", 0, 1, 0.001, 0),
+        P("qmB", "brightness quantize mix", 0, 1, 0.001, 0),
+        TOG("invH", "invert hue", 0),
+        TOG("invS", "invert saturation", 0),
+        TOG("invB", "invert brightness", 0),
+        SEL("satOv", "saturation overflow", ["clamp", "wrap", "fold"], 0),
+        SEL("briOv", "brightness overflow", ["clamp", "wrap", "fold"], 0)
+      ]
+    },
+    {
+      name: "Texmod (picture modulates ~tm)",
+      params: [
+        P("tmCh1", "ch1 brightness weight", 0, 1, 0.001, 0),
+        P("tmCh2", "ch2 brightness weight", 0, 1, 0.001, 0)
+      ]
+    }
+  ];
+
+  var GLOBAL_PARAMS = [
+    P("blurAmt", "blur amount", 0, 1, 0.001, 0),
+    P("blurRad", "blur radius", 0, 12, 0.05, 1, { px: 1 }),
+    P("shAmt", "sharpen amount", -1, 1, 0.001, 0),
+    P("shRad", "sharpen radius", 0, 12, 0.05, 1, { px: 1 }),
+    P("shBoost", "sharpen boost", 0, 1, 0.001, 0),
+    P("xSkew", "x skew", -1, 1, 0.0005, 0),
+    P("ySkew", "y skew", -1, 1, 0.0005, 0)
+  ];
+
+  // Everything starts neutral (mix 0, no geometry or color change), so the picture passes straight
+  // through until you move something. Only the delays differ per tap, so the four taps read
+  // different moments of history once you raise their mix.
+  var STAGE_DEFAULTS = [
+    { delay: 0 },
+    { delay: 3 },
+    { delay: 8 },
+    { delay: 16 }
+  ];
+
+  // ---------------------------------------------------------------------
+  // State: every numeric / select / toggle control is one object in S
+  // ---------------------------------------------------------------------
+  var S = {};
+  var order = []; // [{key, obj}] for LFO stepping and resets
+  function addState(key, spec, def) {
+    var o = { key: key, spec: spec, v: def !== undefined ? def : spec.def, a: 0, r: 0, th: 0, tm: 0 };
+    S[key] = o;
+    order.push(o);
+    return o;
+  }
+  function buildState() {
+    S = {};
+    order = [];
+    var n, i, j, k, g;
+    for (n = 1; n <= 2; n++) {
+      for (i = 0; i < CH_PARAMS.length; i++) addState("ch" + n + "." + CH_PARAMS[i].id, CH_PARAMS[i]);
+    }
+    var mk = mixKeyParams(false);
+    for (i = 0; i < mk.length; i++) addState("ch2." + mk[i].id, mk[i]);
+    for (n = 0; n < 4; n++) {
+      for (g = 0; g < STAGE_GROUPS.length; g++) {
+        for (i = 0; i < STAGE_GROUPS[g].params.length; i++) {
+          var sp = STAGE_GROUPS[g].params[i];
+          var d = STAGE_DEFAULTS[n][sp.id];
+          addState("fb" + n + "." + sp.id, sp, d);
+        }
+      }
+    }
+    for (i = 0; i < GLOBAL_PARAMS.length; i++) addState("g." + GLOBAL_PARAMS[i].id, GLOBAL_PARAMS[i]);
+  }
+  buildState();
+
+  function resetAll() {
+    for (var i = 0; i < order.length; i++) {
+      var o = order[i];
+      var m = /^fb(\d)\.(\w+)$/.exec(o.key);
+      o.v = m && STAGE_DEFAULTS[+m[1]][m[2]] !== undefined ? STAGE_DEFAULTS[+m[1]][m[2]] : o.spec.def;
+      o.a = 0;
+      o.r = 0;
+      o.tm = 0;
+    }
+  }
+  function ev(o) {
+    return o.a ? o.v + o.a * Math.sin(o.th) : o.v;
+  }
+
+  // ---------------------------------------------------------------------
+  // GLSL
+  // ---------------------------------------------------------------------
+  var VERT_FULL =
+    "#version 300 es\n" +
+    "out vec2 vUV; out vec2 vPix; uniform vec2 uSize;\n" +
+    "void main(){ vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));\n" +
+    "  vUV = p; vPix = p * uSize; gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }\n";
+
+  // writes the finished frame into a history slot, skewed in 3D like the desktop app
+  var VERT_SKEW =
+    "#version 300 es\n" +
+    "out vec2 vUV; uniform vec2 uSize; uniform vec2 uSkew;\n" +
+    "const vec2 C[6] = vec2[6](vec2(-1.,-1.),vec2(1.,-1.),vec2(-1.,1.),vec2(-1.,1.),vec2(1.,-1.),vec2(1.,1.));\n" +
+    "void main(){ vec2 k = C[gl_VertexID]; vUV = k * 0.5 + 0.5;\n" +
+    "  vec2 q = k * uSize * 0.5; float ax = uSkew.x, ay = uSkew.y;\n" +
+    "  float y1 = q.y * cos(ax); float z1 = q.y * sin(ax);\n" +
+    "  float x2 = q.x * cos(ay) + z1 * sin(ay); float z2 = -q.x * sin(ay) + z1 * cos(ay);\n" +
+    "  float d = uSize.y * 0.866; float w = max(d - z2, 0.01);\n" +
+    "  gl_Position = vec4(x2 / (uSize.x * 0.5) * d, y1 / (uSize.y * 0.5) * d, 0.0, w); }\n";
+
+  var FRAG_COPY =
+    "#version 300 es\nprecision highp float;\nin vec2 vUV; out vec4 o; uniform sampler2D src;\n" +
+    "void main(){ o = texture(src, vUV); }\n";
+
+  var FRAG_SHOW =
+    "#version 300 es\nprecision highp float;\nin vec2 vUV; out vec4 o; uniform sampler2D src;\n" +
+    "void main(){ o = vec4(texture(src, vec2(vUV.x, 1.0 - vUV.y)).rgb, 1.0); }\n";
+
+  var FRAG_BLUR =
+    "#version 300 es\nprecision highp float;\nin vec2 vUV; in vec2 vPix; out vec4 o;\n" +
+    "uniform sampler2D src; uniform vec2 uSize; uniform float amt; uniform float rad;\n" +
+    "vec3 T(vec2 off){ return texture(src, (vPix + off) / uSize).rgb; }\n" +
+    "void main(){ vec3 k = T(vec2(rad,rad)) + T(vec2(0.,rad)) + T(vec2(-rad,rad)) + T(vec2(-rad,0.))\n" +
+    "  + T(vec2(-rad,-rad)) + T(vec2(0.,-rad)) + T(vec2(rad,-rad)) + T(vec2(rad,0.));\n" +
+    "  k *= 0.125; o = vec4(T(vec2(0.)) * (1.0 - amt) + k * amt, 1.0); }\n";
+
+  var HSV_FUNCS =
+    "vec3 rgb2hsv(vec3 c){ vec4 K = vec4(0.0, -1.0/3.0, 2.0/3.0, -1.0);\n" +
+    "  vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));\n" +
+    "  vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));\n" +
+    "  float d = q.x - min(q.w, q.y); float e = 1.0e-10;\n" +
+    "  return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + e)), d / (q.x + e), q.x); }\n" +
+    "vec3 hsv2rgb(vec3 c){ vec4 K = vec4(1.0, 2.0/3.0, 1.0/3.0, 3.0);\n" +
+    "  vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);\n" +
+    "  return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y); }\n";
+
+  var FRAG_SHARPEN =
+    "#version 300 es\nprecision highp float;\nin vec2 vUV; in vec2 vPix; out vec4 o;\n" +
+    "uniform sampler2D src; uniform vec2 uSize; uniform float amt; uniform float rad; uniform float boost;\n" +
+    HSV_FUNCS +
+    "float B(vec2 off){ return rgb2hsv(texture(src, (vPix + off) / uSize).rgb).z; }\n" +
+    "void main(){ float nb = B(vec2(rad,0.)) + B(vec2(-rad,0.)) + B(vec2(0.,rad)) + B(vec2(0.,-rad))\n" +
+    "  + B(vec2(rad,rad)) + B(vec2(-rad,rad)) + B(vec2(rad,-rad)) + B(vec2(-rad,-rad));\n" +
+    "  nb *= 0.125; vec3 h = rgb2hsv(texture(src, vPix / uSize).rgb);\n" +
+    "  h.z -= amt * nb; if (amt > 0.0) h.z *= (1.0 + amt + boost);\n" +
+    "  o = vec4(hsv2rgb(h), 1.0); }\n";
+
+  var MIXER_COMMON =
+    "const float PI = 3.1415926535; const float TWO_PI = 6.2831855;\n" +
+    "uniform float width; uniform float height;\n" +
+    "in vec2 vPix; out vec4 outColor;\n" +
+    HSV_FUNCS +
+    "float colorQuantize(float v, float amount, float inv){ return floor(v * amount) * inv; }\n" +
+    "float hueShaper(float h, float s){ return fract(abs(h + s * sin(h * 0.3184713))); }\n" +
+    "float wrap1(float v){ if (v < 0.0) v = 1.0 - abs(v); if (v > 1.0) v = fract(v); return v; }\n" +
+    "float fold1(float v){ if (v < 0.0) v = abs(v); if (v > 1.0) v = 1.0 - fract(v); if (v < 0.0) v = abs(v); return v; }\n" +
+    "float ovf(float v, int mode){ if (mode == 0) return clamp(v, 0.0, 1.0); if (mode == 1) return wrap1(v); return fold1(v); }\n" +
+    "vec4 mixKey(vec4 fg, vec4 bg, float amount, int mode, float thresh, float soft, vec3 keyV, int ord, int ov){\n" +
+    "  if (ord == 1) { vec4 d = fg; fg = bg; bg = d; }\n" +
+    "  vec4 o = vec4(0.0, 0.0, 0.0, 1.0);\n" +
+    "  if (mode == 0) o = mix(fg, bg, amount);\n" +
+    "  else if (mode == 1) o.rgb = fg.rgb + amount * bg.rgb;\n" +
+    "  else if (mode == 2) o.rgb = abs(fg.rgb - amount * bg.rgb);\n" +
+    "  else if (mode == 3) o.rgb = mix(fg.rgb, fg.rgb * bg.rgb, amount);\n" +
+    "  else o.rgb = mix(fg.rgb, fg.rgb / (1.00001 - bg.rgb), amount);\n" +
+    "  if (ov == 0) o.rgb = clamp(o.rgb, 0.0, 1.0);\n" +
+    "  else if (ov == 1) o.rgb = vec3(wrap1(o.r), wrap1(o.g), wrap1(o.b));\n" +
+    "  else o.rgb = vec3(fold1(o.r), fold1(o.g), fold1(o.b));\n" +
+    "  float dist = distance(keyV, fg.rgb);\n" +
+    "  if (dist < thresh) o = mix(bg, o, soft * abs(1.0 - (dist - thresh)));\n" +
+    "  o.a = 1.0; return o; }\n" +
+    "vec2 rotateC(vec2 c, float th, int mode){ vec2 sz = vec2(width, height); vec2 cc; vec2 r;\n" +
+    "  if (mode == 0) { cc = c - sz * 0.5; r = vec2(cc.x*cos(th) - cc.y*sin(th), cc.x*sin(th) + cc.y*cos(th)); return r + sz * 0.5; }\n" +
+    "  cc = (c - sz * 0.5) / sz; r = vec2(cc.x*cos(th) - cc.y*sin(th), cc.x*sin(th) + cc.y*cos(th)); return r * sz + sz * 0.5; }\n" +
+    "vec2 shearC(vec2 c, vec4 m){ c -= 0.5; c.x = m.x * c.x + m.y * c.y; c.y = m.z * c.x + m.w * c.y; return c + 0.5; }\n" +
+    "vec2 fisheyeC(vec2 c, float amnt, vec2 ctr){ vec2 sz = vec2(width, height); c = 2.0 * (c / sz) - 1.0;\n" +
+    "  float th = atan(c.y, c.x); float r = distance(c, ctr);\n" +
+    "  r = pow(max(r, 1.0e-5), max(amnt * 5.0 + 1.0, 0.05));\n" +
+    "  c = vec2(r * cos(th), r * sin(th)); return (c * 0.5 + 0.5) * sz; }\n" +
+    "vec2 spiralC(vec2 c, float amount, float angle, vec2 ctr){ vec2 sz = vec2(width, height);\n" +
+    "  if (abs(amount) < 0.01) amount = 0.01;\n" +
+    "  c = 2.0 * (c / sz) - 1.0; float r = distance(c, ctr); r = (amount - r) / amount; float th = r * angle;\n" +
+    "  float s = sin(th); float co = cos(th);\n" +
+    "  c = vec2(dot(c, vec2(co, -s)), dot(c, vec2(s, co))); return (c * 0.5 + 0.5) * sz; }\n" +
+    "vec2 kaleidoscopeC(vec2 c, float seg, float slice){ vec2 sz = vec2(width, height);\n" +
+    "  if (seg > 0.0) { c = rotateC(c, slice, 1); c = 2.0 * (c / sz) - 1.0;\n" +
+    "    float radius = sqrt(dot(c, c)); float angle = atan(c.y, c.x); float sa = TWO_PI / seg;\n" +
+    "    angle -= sa * floor(angle / sa); angle = min(angle, sa - angle);\n" +
+    "    c = radius * vec2(cos(angle), sin(angle)); c = 0.5 * (c + 1.0) * sz; c = rotateC(c, -slice, 1); }\n" +
+    "  return c; }\n" +
+    "vec2 wrapCoord(vec2 c){ if (abs(c.x) > width) c.x = abs(width - c.x); if (abs(c.y) > height) c.y = abs(height - c.y);\n" +
+    "  return vec2(mod(c.x, width), mod(c.y, height)); }\n" +
+    "vec2 mirrorCoord(vec2 c){ if (c.x > width) c.x = width - mod(c.x, width); if (c.y > height) c.y = height - mod(c.y, height);\n" +
+    "  return vec2(abs(c.x), abs(c.y)); }\n" +
+    // channel input: cover-fit the source (or a cropped part of it) into the frame
+    "vec4 chProc(sampler2D t, vec2 cover, vec4 rect, float flipx, float scale, vec3 att, vec3 inv, float qOn, float q, float hm, float vm, out float bri){\n" +
+    "  vec2 sz = vec2(width, height); vec2 c = vPix;\n" +
+    "  if (hm > 0.5 && c.x > width * 0.5) c.x = abs(width - c.x);\n" +
+    "  if (vm > 0.5 && c.y > height * 0.5) c.y = abs(height - c.y);\n" +
+    "  c = (c - sz * 0.5) * scale + sz * 0.5;\n" +
+    "  vec2 p = c / sz; if (flipx > 0.5) p.x = 1.0 - p.x;\n" +
+    "  vec2 uv = rect.xy + ((p - 0.5) * cover + 0.5) * rect.zw;\n" +
+    "  vec4 col = texture(t, uv);\n" +
+    "  if (c.x > width || c.y > height || c.x < 0.0 || c.y < 0.0) col = vec4(0.0, 0.0, 0.0, 1.0);\n" +
+    "  vec3 h = rgb2hsv(col.rgb); h *= (1.0 + att);\n" +
+    "  if (inv.x > 0.5) h.x = 1.0 - h.x; if (inv.y > 0.5) h.y = 1.0 - h.y; if (inv.z > 0.5) h.z = 1.0 - h.z;\n" +
+    "  if (qOn > 0.5) h.z = colorQuantize(h.z, q, 1.0 / max(q, 1.0));\n" +
+    "  bri = h.z; return vec4(hsv2rgb(h), 1.0); }\n";
+
+  function numericIds(list) {
+    return list.filter(function (p) { return !p.cpu; });
+  }
+
+  function uniformDecls(prefix, list) {
+    var s = "";
+    numericIds(list).forEach(function (p) {
+      s += "uniform float " + prefix + p.id + ";\n";
+      if (p.tm) s += "uniform float " + prefix + "tm_" + p.id + ";\n";
+    });
+    return s;
+  }
+
+  function stageGLSL(i) {
+    var Pf = "fb" + i + "_";
+    function E(id) {
+      var spec = null;
+      STAGE_GROUPS.forEach(function (g) {
+        g.params.forEach(function (p) { if (p.id === id) spec = p; });
+      });
+      return spec && spec.tm ? "(" + Pf + id + " + " + Pf + "tm_" + id + " * tex)" : Pf + id;
+    }
+    function I(id) { return "int(" + Pf + id + " + 0.5)"; }
+    return (
+      "vec4 stage" + i + "(vec4 acc, float b1, float b2){\n" +
+      "  float tex = " + Pf + "tmCh1 * b1 + " + Pf + "tmCh2 * b2;\n" +
+      "  vec2 sz = vec2(width, height); vec2 center = sz * 0.5; vec2 c = vPix;\n" +
+      "  c = kaleidoscopeC(c, " + Pf + "kSeg, " + E("kSlice") + ");\n" +
+      "  c -= center; c = c * " + E("zoom") + " + vec2(" + E("offX") + ", " + E("offY") + ") + center;\n" +
+      "  if (" + Pf + "hm > 0.5 && c.x > width * 0.5) c.x = abs(width - c.x);\n" +
+      "  if (" + Pf + "vm > 0.5 && c.y > height * 0.5) c.y = abs(height - c.y);\n" +
+      "  c = rotateC(c, " + E("rotate") + ", " + I("rotMode") + ");\n" +
+      "  c = shearC(c, vec4(" + Pf + "shA, " + Pf + "shB, " + Pf + "shC, " + Pf + "shD));\n" +
+      "  c = fisheyeC(c, " + E("fishAmt") + ", vec2(" + Pf + "fishX, " + Pf + "fishY));\n" +
+      "  c = spiralC(c, " + Pf + "spAmt, " + E("spAng") + ", vec2(" + Pf + "spX, " + Pf + "spY));\n" +
+      "  if (" + I("tor") + " == 1) c = wrapCoord(c); else if (" + I("tor") + " == 2) c = mirrorCoord(c);\n" +
+      "  vec4 col = texture(fb" + i + ", c / sz);\n" +
+      "  if (abs(c.x - width * 0.5) >= width * 0.5 || abs(c.y - height * 0.5) >= height * 0.5) col = vec4(0.0, 0.0, 0.0, 1.0);\n" +
+      "  vec3 h = rgb2hsv(col.rgb);\n" +
+      "  h.x = hueShaper(h.x, " + E("shaper") + ");\n" +
+      "  h = (h + vec3(" + E("offH") + ", " + E("offS") + ", " + E("offB") + ")) * vec3(" + E("attH") + ", " + E("attS") + ", " + E("attB") + ");\n" +
+      "  h.x = mix(h.x, colorQuantize(h.x, " + Pf + "qH, 1.0 / max(" + Pf + "qH, 1.0)), " + Pf + "qmH);\n" +
+      "  h.y = mix(h.y, colorQuantize(h.y, " + Pf + "qS, 1.0 / max(" + Pf + "qS, 1.0)), " + Pf + "qmS);\n" +
+      "  h.z = mix(h.z, colorQuantize(h.z, " + Pf + "qB, 1.0 / max(" + Pf + "qB, 1.0)), " + Pf + "qmB);\n" +
+      "  if (" + Pf + "invH > 0.5) h.x = 1.0 - h.x; if (" + Pf + "invS > 0.5) h.y = 1.0 - h.y; if (" + Pf + "invB > 0.5) h.z = 1.0 - h.z;\n" +
+      "  h.y = ovf(h.y, " + I("satOv") + "); h.z = ovf(h.z, " + I("briOv") + ");\n" +
+      "  h = pow(max(h, 0.0), vec3(" + Pf + "powH, " + Pf + "powS, " + Pf + "powB));\n" +
+      "  col = vec4(hsv2rgb(h), 1.0);\n" +
+      "  vec3 keyV = vec3(" + E("luma") + ");\n" +
+      "  if (" + I("keyMode") + " == 1) keyV = vec3(" + Pf + "chR, " + Pf + "chG, " + Pf + "chB);\n" +
+      "  return mixKey(acc, col, " + E("mix") + ", " + I("mixType") + ", " + E("thresh") + ", " + Pf + "soft, keyV, " + I("keyOrder") + ", " + I("mixOv") + ");\n}\n"
+    );
+  }
+
+  function buildMixerFrag() {
+    var s = "#version 300 es\nprecision highp float;\nprecision highp sampler2D;\n";
+    s += "uniform sampler2D ch1Tex; uniform sampler2D ch2Tex; uniform sampler2D fb0; uniform sampler2D fb1; uniform sampler2D fb2; uniform sampler2D fb3;\n";
+    s += "uniform vec2 ch1Cover; uniform vec4 ch1Rect; uniform vec2 ch2Cover; uniform vec4 ch2Rect;\n";
+    var allStage = [];
+    STAGE_GROUPS.forEach(function (g) { allStage = allStage.concat(g.params); });
+    s += uniformDecls("ch1_", CH_PARAMS);
+    s += uniformDecls("ch2_", CH_PARAMS.concat(mixKeyParams(false)));
+    for (var i = 0; i < 4; i++) s += uniformDecls("fb" + i + "_", allStage);
+    s += MIXER_COMMON;
+    for (i = 0; i < 4; i++) s += stageGLSL(i);
+    s +=
+      "void main(){ float b1; float b2;\n" +
+      "  vec4 c1 = chProc(ch1Tex, ch1Cover, ch1Rect, ch1_flip, ch1_scale, vec3(ch1_attH, ch1_attS, ch1_attB), vec3(ch1_invH, ch1_invS, ch1_invB), ch1_qOn, ch1_q, ch1_hm, ch1_vm, b1);\n" +
+      "  vec4 c2 = chProc(ch2Tex, ch2Cover, ch2Rect, ch2_flip, ch2_scale, vec3(ch2_attH, ch2_attS, ch2_attB), vec3(ch2_invH, ch2_invS, ch2_invB), ch2_qOn, ch2_q, ch2_hm, ch2_vm, b2);\n" +
+      "  vec3 keyV = vec3(ch2_luma); if (int(ch2_keyMode + 0.5) == 1) keyV = vec3(ch2_chR, ch2_chG, ch2_chB);\n" +
+      "  vec4 acc = mixKey(c1, c2, ch2_mix, int(ch2_mixType + 0.5), ch2_thresh, ch2_soft, keyV, int(ch2_keyOrder + 0.5), int(ch2_mixOv + 0.5));\n" +
+      "  acc = stage0(acc, b1, b2); acc = stage1(acc, b1, b2); acc = stage2(acc, b1, b2); acc = stage3(acc, b1, b2);\n" +
+      "  outColor = vec4(acc.rgb, 1.0); }\n";
+    return s;
+  }
+
+  // ---------------------------------------------------------------------
+  // WebGL engine
+  // ---------------------------------------------------------------------
+  var G = null; // live GL state, null while the app is closed
+  var sources = {}; // key -> { key, video, stream, tex, w, h, lastT, users }
+  var chan = [null, { want: "cam-user", key: "none", src: null, token: 0 }, { want: "none", key: "none", src: null, token: 0 }];
+  var grab = { x: 80, y: 140, w: 400, h: 300 };
+  var $app, $host, $status;
+  var paused = false;
+  var snapshotNext = false;
+  var wantPortrait = window.matchMedia && window.matchMedia("(max-width: 700px)").matches;
+  var quality = window.matchMedia && window.matchMedia("(pointer: coarse)").matches ? "low" : "high";
+  var RES = { low: 320, medium: 480, high: 640 };
+
+  function frameSize() {
+    var w = RES[quality];
+    var h = Math.round((w * 3) / 4);
+    return wantPortrait ? [h, w] : [w, h];
+  }
+
+  function compile(gl, type, src) {
+    var sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+      var log = gl.getShaderInfoLog(sh);
+      console.error(log);
+      throw new Error("Shader error: " + log);
+    }
+    return sh;
+  }
+  function program(gl, vs, fs) {
+    var p = gl.createProgram();
+    gl.attachShader(p, compile(gl, gl.VERTEX_SHADER, vs));
+    gl.attachShader(p, compile(gl, gl.FRAGMENT_SHADER, fs));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error("Link error: " + gl.getProgramInfoLog(p));
+    return { p: p, loc: {}, val: {} };
+  }
+  function setU(gl, pr, name, v) {
+    var loc = pr.loc[name];
+    if (loc === undefined) loc = pr.loc[name] = gl.getUniformLocation(pr.p, name);
+    if (loc === null) return;
+    var key = typeof v === "number" ? v : v.join(",");
+    if (pr.val[name] === key) return;
+    pr.val[name] = key;
+    if (typeof v === "number") gl.uniform1f(loc, v);
+    else if (v.length === 2) gl.uniform2f(loc, v[0], v[1]);
+    else gl.uniform4f(loc, v[0], v[1], v[2], v[3]);
+  }
+  function makeTex(gl, w, h) {
+    var t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  }
+  function makeTarget(gl, w, h) {
+    var tex = makeTex(gl, w, h);
+    var fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.clearColor(0, 0, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    return { tex: tex, fbo: fbo };
+  }
+
+  function allocTargets() {
+    var gl = G.gl;
+    var sz = frameSize();
+    freeTargets();
+    G.w = sz[0];
+    G.h = sz[1];
+    G.canvas.width = G.w;
+    G.canvas.height = G.h;
+    G.draw = makeTarget(gl, G.w, G.h);
+    G.tmp = makeTarget(gl, G.w, G.h);
+    G.hist = [];
+    for (var i = 0; i < HIST; i++) G.hist.push(makeTarget(gl, G.w, G.h));
+    G.head = 0;
+    G.ubind = {};
+    for (var n in G.progs) G.progs[n].val = {};
+  }
+  function freeTargets() {
+    var gl = G.gl;
+    function del(t) {
+      if (!t) return;
+      gl.deleteTexture(t.tex);
+      gl.deleteFramebuffer(t.fbo);
+    }
+    del(G.draw);
+    del(G.tmp);
+    (G.hist || []).forEach(del);
+    G.hist = null;
+    G.draw = G.tmp = null;
+  }
+
+  function initGL() {
+    var canvas = document.createElement("canvas");
+    var gl = canvas.getContext("webgl2", { antialias: false, alpha: false, preserveDrawingBuffer: false, powerPreference: "high-performance" });
+    if (!gl) throw new Error("This browser does not support WebGL2.");
+    G = { canvas: canvas, gl: gl, progs: {}, uniforms: [] };
+    G.progs.mixer = program(gl, VERT_FULL, buildMixerFrag());
+    G.progs.blur = program(gl, VERT_FULL, FRAG_BLUR);
+    G.progs.sharpen = program(gl, VERT_FULL, FRAG_SHARPEN);
+    G.progs.skew = program(gl, VERT_SKEW, FRAG_COPY);
+    G.progs.show = program(gl, VERT_FULL, FRAG_SHOW);
+    G.vao = gl.createVertexArray();
+    gl.bindVertexArray(G.vao);
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+    G.black = makeTex(gl, 1, 1);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+    allocTargets();
+
+    // sampler units for the mixer
+    var m = G.progs.mixer;
+    gl.useProgram(m.p);
+    ["ch1Tex", "ch2Tex", "fb0", "fb1", "fb2", "fb3"].forEach(function (n, i) {
+      gl.uniform1i(gl.getUniformLocation(m.p, n), i);
+    });
+    ["blur", "sharpen", "skew", "show"].forEach(function (n) {
+      gl.useProgram(G.progs[n].p);
+      gl.uniform1i(gl.getUniformLocation(G.progs[n].p, "src"), 0);
+    });
+
+    // list of uniforms fed from state every frame
+    var list = [];
+    function add(prefix, key, spec) {
+      var o = S[key];
+      if (spec.cpu) return;
+      list.push({ name: prefix + spec.id, o: o, tm: false, px: spec.px });
+      if (spec.tm) list.push({ name: prefix + "tm_" + spec.id, o: o, tm: true, px: spec.px });
+    }
+    var n, i, g;
+    for (n = 1; n <= 2; n++) {
+      CH_PARAMS.forEach(function (p) { add("ch" + n + "_", "ch" + n + "." + p.id, p); });
+    }
+    mixKeyParams(false).forEach(function (p) { add("ch2_", "ch2." + p.id, p); });
+    for (n = 0; n < 4; n++) {
+      for (g = 0; g < STAGE_GROUPS.length; g++) {
+        for (i = 0; i < STAGE_GROUPS[g].params.length; i++) {
+          add("fb" + n + "_", "fb" + n + "." + STAGE_GROUPS[g].params[i].id, STAGE_GROUPS[g].params[i]);
+        }
+      }
+    }
+    G.uniforms = list;
+    canvas.addEventListener("webglcontextlost", function (e) {
+      e.preventDefault();
+      // teardownGL() loses the context on purpose; only report a loss in the live session
+      if (!G || G.canvas !== canvas) return;
+      setStatus("The graphics context was lost. Close and reopen the app.");
+    });
+  }
+
+  function drawFull(pr, w, h) {
+    var gl = G.gl;
+    setU(gl, pr, "uSize", [w, h]);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  function target(t) {
+    var gl = G.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, t ? t.fbo : null);
+    gl.viewport(0, 0, G.w, G.h);
+  }
+  function bindTex(unit, tex) {
+    var gl = G.gl;
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+  }
+
+  function uploadSource(src) {
+    var gl = G.gl;
+    var v = src.video;
+    var vw;
+    var vh;
+    if (!src.tex) src.tex = makeTex(gl, 1, 1);
+    if (src.canvas) {
+      // the page grab: a 2D canvas redrawn every frame
+      src.update();
+      v = src.canvas;
+      vw = v.width;
+      vh = v.height;
+    } else {
+      if (v.readyState < 2 || !v.videoWidth) return;
+      if (v.currentTime === src.lastT && src.w) return;
+      src.lastT = v.currentTime;
+      vw = v.videoWidth;
+      vh = v.videoHeight;
+    }
+    gl.bindTexture(gl.TEXTURE_2D, src.tex);
+    try {
+      if (src.w !== vw || src.h !== vh) {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v);
+        src.w = vw;
+        src.h = vh;
+      } else {
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, v);
+      }
+    } catch (e) {
+      // a video that is not ready or a tainted source; skip this frame
+    }
+  }
+
+  // cover fit and crop for one channel
+  function channelView(n) {
+    var c = chan[n];
+    var src = c.src;
+    var rect = [0, 0, 1, 1];
+    var cover = [1, 1];
+    var tex = G.black;
+    if (src && src.tex && src.w) {
+      tex = src.tex;
+      var sw = src.w;
+      var sh = src.h;
+      if (src.key === "screen") {
+        rect = [
+          grab.x / window.innerWidth,
+          grab.y / window.innerHeight,
+          grab.w / window.innerWidth,
+          grab.h / window.innerHeight
+        ];
+        sw = src.w * rect[2];
+        sh = src.h * rect[3];
+      }
+      var a = sw / Math.max(sh, 1);
+      var A = G.w / G.h;
+      cover = a > A ? [A / a, 1] : [1, a / A];
+    }
+    return { tex: tex, rect: rect, cover: cover };
+  }
+
+  var lastFrame = 0;
+  var frames = 0;
+  var fpsT = 0;
+  function loop(t) {
+    if (!G) return;
+    G.raf = requestAnimationFrame(loop);
+    if (document.hidden) return;
+    if (t - lastFrame < 1000 / FPS - 3) return;
+    lastFrame = t;
+    if (paused && !snapshotNext) return;
+    try {
+      render();
+    } catch (e) {
+      console.error(e);
+      setStatus("Render error: " + e.message);
+      cancelAnimationFrame(G.raf);
+      return;
+    }
+    frames++;
+    if (t - fpsT > 1000) {
+      $app.find(".waaavesApp__fps").text(Math.round((frames * 1000) / (t - fpsT)) + " fps");
+      frames = 0;
+      fpsT = t;
+    }
+  }
+
+  function render() {
+    var gl = G.gl;
+    var W = G.w;
+    var H = G.h;
+    var pxScale = W / REF_W;
+    if (!paused) {
+      for (var i = 0; i < order.length; i++) if (order[i].r) order[i].th += 0.01 * order[i].r;
+    }
+
+    // sources -> textures
+    var done = {};
+    for (var n = 1; n <= 2; n++) {
+      var s = chan[n].src;
+      if (s && !done[s.key]) {
+        uploadSource(s);
+        done[s.key] = 1;
+      }
+    }
+    var v1 = channelView(1);
+    var v2 = channelView(2);
+
+    // mixer
+    var pr = G.progs.mixer;
+    gl.useProgram(pr.p);
+    target(G.draw);
+    bindTex(0, v1.tex);
+    bindTex(1, v2.tex);
+    for (var k = 0; k < 4; k++) {
+      var d = Math.round(ev(S["fb" + k + ".delay"]));
+      var idx = (((G.head - 1 - d) % HIST) + HIST) % HIST;
+      bindTex(2 + k, G.hist[idx].tex);
+    }
+    setU(gl, pr, "width", W);
+    setU(gl, pr, "height", H);
+    setU(gl, pr, "ch1Cover", v1.cover);
+    setU(gl, pr, "ch1Rect", v1.rect);
+    setU(gl, pr, "ch2Cover", v2.cover);
+    setU(gl, pr, "ch2Rect", v2.rect);
+    for (var u = 0; u < G.uniforms.length; u++) {
+      var it = G.uniforms[u];
+      var val = it.tm ? it.o.tm : ev(it.o);
+      if (it.px) val *= pxScale;
+      setU(gl, pr, it.name, val);
+    }
+    drawFull(pr, W, H);
+
+    // blur: draw -> tmp
+    pr = G.progs.blur;
+    gl.useProgram(pr.p);
+    target(G.tmp);
+    bindTex(0, G.draw.tex);
+    setU(gl, pr, "amt", ev(S["g.blurAmt"]));
+    setU(gl, pr, "rad", ev(S["g.blurRad"]) * pxScale);
+    drawFull(pr, W, H);
+
+    // sharpen: tmp -> draw
+    pr = G.progs.sharpen;
+    gl.useProgram(pr.p);
+    target(G.draw);
+    bindTex(0, G.tmp.tex);
+    setU(gl, pr, "amt", ev(S["g.shAmt"]));
+    setU(gl, pr, "rad", ev(S["g.shRad"]) * pxScale);
+    setU(gl, pr, "boost", ev(S["g.shBoost"]));
+    drawFull(pr, W, H);
+
+    // show
+    pr = G.progs.show;
+    gl.useProgram(pr.p);
+    target(null);
+    bindTex(0, G.draw.tex);
+    drawFull(pr, W, H);
+    if (snapshotNext) {
+      snapshotNext = false;
+      G.canvas.toBlob(function (blob) {
+        if (!blob) return;
+        var a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = "happy-triangle-" + Date.now() + ".png";
+        a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+      });
+    }
+    if (paused) return;
+
+    // history: skewed copy of the finished frame goes in the next slot
+    pr = G.progs.skew;
+    gl.useProgram(pr.p);
+    target(G.hist[G.head]);
+    bindTex(0, G.draw.tex);
+    setU(gl, pr, "uSize", [W, H]);
+    setU(gl, pr, "uSkew", [ev(S["g.xSkew"]), ev(S["g.ySkew"])]);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    G.head = (G.head + 1) % HIST;
+  }
+
+  function clearHistory() {
+    if (!G) return;
+    var gl = G.gl;
+    gl.clearColor(0, 0, 0, 1);
+    G.hist.forEach(function (t) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    });
+    [G.draw, G.tmp].forEach(function (t) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    });
+  }
+
+  function teardownGL() {
+    if (!G) return;
+    cancelAnimationFrame(G.raf);
+    var gl = G.gl;
+    for (var k in sources) {
+      if (sources[k].tex) gl.deleteTexture(sources[k].tex);
+      sources[k].tex = null;
+      sources[k].w = 0;
+    }
+    freeTargets();
+    gl.deleteTexture(G.black);
+    for (var n in G.progs) gl.deleteProgram(G.progs[n].p);
+    var ext = gl.getExtension("WEBGL_lose_context");
+    if (ext) ext.loseContext();
+    if (G.canvas.parentNode) G.canvas.parentNode.removeChild(G.canvas);
+    G = null;
+  }
+
+  // ---------------------------------------------------------------------
+  // Sources: cameras, screen grab, page grab
+  // ---------------------------------------------------------------------
+  function setStatus(msg) {
+    if ($status) $status.text(msg || "");
+  }
+
+  function hiddenVideo() {
+    var v = document.createElement("video");
+    v.muted = true;
+    v.playsInline = true;
+    v.setAttribute("playsinline", "");
+    v.setAttribute("muted", "");
+    v.style.cssText = "position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0;pointer-events:none;";
+    document.body.appendChild(v);
+    return v;
+  }
+
+  // ---- cameras ----
+  // Machines with virtual cameras (NDI Webcam, OBS Virtual Camera, ...) often list one of those first, and
+  // the default camera then "times out" because it has no signal. So real webcams are tried first, one device
+  // at a time, and the camera can also be chosen by hand in the Input tab.
+  var VIRTUAL_RE = /ndi|obs|virtual|snap camera|manycam|droidcam|epoccam|xsplit|vcam|camo studio/i;
+  var ASK_TIMEOUT = 20000;
+  var camChoice = "auto";
+  try {
+    camChoice = window.localStorage.getItem("waaavesCamera") || "auto";
+  } catch (e) {}
+  var camSelectEl = null;
+
+  // getUserMedia with a time limit (an embedded browser that cannot show the permission prompt never answers)
+  function gum(constraints) {
+    return new Promise(function (resolve, reject) {
+      var done = false;
+      var timer = setTimeout(function () {
+        done = true;
+        var e = new Error("no answer");
+        e.name = "AskTimeout";
+        reject(e);
+      }, ASK_TIMEOUT);
+      navigator.mediaDevices.getUserMedia(constraints).then(
+        function (stream) {
+          if (done) {
+            stream.getTracks().forEach(function (t) { t.stop(); });
+            return;
+          }
+          done = true;
+          clearTimeout(timer);
+          resolve(stream);
+        },
+        function (err) {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          reject(err);
+        }
+      );
+    });
+  }
+
+  function listCameras() {
+    return navigator.mediaDevices.enumerateDevices().then(
+      function (ds) { return ds.filter(function (d) { return d.kind === "videoinput"; }); },
+      function () { return []; }
+    );
+  }
+
+  function cameraOrder(key, cams) {
+    var ids = [];
+    function add(id) {
+      if (id && ids.indexOf(id) < 0) ids.push(id);
+    }
+    if (camChoice !== "auto" && cams.some(function (c) { return c.deviceId === camChoice; })) return [camChoice];
+    if (key === "cam-env") {
+      cams.forEach(function (c) { if (/back|rear|environment/i.test(c.label)) add(c.deviceId); });
+    }
+    cams.filter(function (c) { return !VIRTUAL_RE.test(c.label); }).forEach(function (c) { add(c.deviceId); });
+    cams.forEach(function (c) { add(c.deviceId); });
+    return ids;
+  }
+
+  function cameraError(err, cams) {
+    var name = err && err.name;
+    var msg;
+    if (name === "AskTimeout") {
+      msg =
+        "The browser never answered the camera request (no permission prompt appeared). Browsers embedded in an editor can't grant camera access, so open this page in Chrome or Edge.";
+    } else if (name === "NotAllowedError" || name === "SecurityError") {
+      msg = "Camera permission was blocked. Allow it from the lock icon in the address bar, then pick the source again.";
+    } else if (name === "NotFoundError") {
+      msg = "No camera was found.";
+    } else {
+      var names = (cams || []).map(function (c) { return c.label; }).filter(Boolean);
+      msg =
+        "No camera would start (" + ((err && err.message) || name || "unknown error") + ")." +
+        (names.length ? " Cameras tried: " + names.join(", ") + "." : "") +
+        " Pick a different one under Camera device in the Input tab.";
+    }
+    var e = new Error(msg);
+    e.name = name;
+    return e;
+  }
+
+  function openCamera(key) {
+    var facing = key === "cam-user" ? "user" : "environment";
+    var cams = [];
+    return listCameras()
+      .then(function (list) {
+        cams = list;
+        var tries = cameraOrder(key, cams).map(function (id) {
+          return { video: { deviceId: { exact: id }, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false };
+        });
+        if (camChoice === "auto" || !tries.length) {
+          tries.push({ video: { facingMode: { ideal: facing } }, audio: false });
+          tries.push({ video: true, audio: false });
+        }
+        var lastErr = null;
+        var next = function (i) {
+          if (i >= tries.length) throw lastErr;
+          return gum(tries[i]).catch(function (err) {
+            lastErr = err;
+            // these will not get better by trying another device
+            if (err && (err.name === "AskTimeout" || err.name === "NotAllowedError" || err.name === "SecurityError")) throw err;
+            return next(i + 1);
+          });
+        };
+        return next(0);
+      })
+      .then(function (stream) {
+        // device names are only available after permission; if the first camera that opened is a virtual one
+        // and a real webcam exists, switch to the real one
+        var track = stream.getVideoTracks()[0];
+        if (camChoice !== "auto" || !VIRTUAL_RE.test(track.label || "")) return stream;
+        return listCameras().then(function (list) {
+          var real = list.filter(function (c) { return c.label && !VIRTUAL_RE.test(c.label); });
+          if (!real.length) return stream;
+          stream.getTracks().forEach(function (t) { t.stop(); });
+          return gum({ video: { deviceId: { exact: real[0].deviceId }, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+        });
+      })
+      .then(
+        function (stream) {
+          refreshCameraSelect();
+          return stream;
+        },
+        function (err) {
+          throw cameraError(err, cams);
+        }
+      );
+  }
+
+  function refreshCameraSelect() {
+    if (!camSelectEl || !navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+    listCameras().then(function (cams) {
+      camSelectEl.innerHTML = "";
+      var auto = el("option", "", "Automatic (real webcams first)");
+      auto.value = "auto";
+      camSelectEl.appendChild(auto);
+      cams.forEach(function (c, i) {
+        var op = el("option", "", c.label || "Camera " + (i + 1));
+        op.value = c.deviceId;
+        camSelectEl.appendChild(op);
+      });
+      camSelectEl.value = cams.some(function (c) { return c.deviceId === camChoice; }) ? camChoice : "auto";
+    });
+  }
+
+  // reopen the cameras that are in use, e.g. after a different camera device was chosen
+  function restartCameras() {
+    var affected = [];
+    [1, 2].forEach(function (n) {
+      var c = chan[n];
+      if (c.want === "cam-user" || c.want === "cam-env") {
+        affected.push([n, c.want]);
+        c.token++;
+        if (c.src) release(c.key);
+        c.src = null;
+        c.key = "none";
+      }
+    });
+    affected.forEach(function (a) { setChannelSource(a[0], a[1]); });
+  }
+
+  // ---- page grab: the permission-free version of the screen grab ----
+  // A browser only hands out the rendered picture of a tab through the screen capture prompt. Without it
+  // the page can still redraw what it knows about itself: this paints the page color, the glyph gifs, then
+  // every visible modal (box, header, title, close button) in stacking order, with the playing videos
+  // and images inside them, into a canvas covering the grab frame. Text and embedded players (such as
+  // Bandcamp iframes) cannot be redrawn, so those only show up in the real screen grab.
+  function makePageGrab() {
+    var cv = document.createElement("canvas");
+    cv.width = 320;
+    cv.height = 240;
+    var ctx = cv.getContext("2d");
+
+    function hits(r) {
+      return r.width > 0 && r.right > grab.x && r.left < grab.x + grab.w && r.bottom > grab.y && r.top < grab.y + grab.h;
+    }
+    function fit(mode, sw, sh, r) {
+      if (mode !== "contain" && mode !== "cover") return [r.left, r.top, r.width, r.height];
+      var s = mode === "contain" ? Math.min(r.width / sw, r.height / sh) : Math.max(r.width / sw, r.height / sh);
+      var w = sw * s;
+      var h = sh * s;
+      return [r.left + (r.width - w) / 2, r.top + (r.height - h) / 2, w, h];
+    }
+    function drawMedia(node) {
+      var r = node.getBoundingClientRect();
+      if (!hits(r)) return;
+      var sw;
+      var sh;
+      if (node.tagName === "VIDEO") {
+        if (node.readyState < 2 || !node.videoWidth) return;
+        sw = node.videoWidth;
+        sh = node.videoHeight;
+      } else {
+        if (!node.complete || !node.naturalWidth) return;
+        sw = node.naturalWidth;
+        sh = node.naturalHeight;
+      }
+      var cs = window.getComputedStyle(node);
+      if (cs.display === "none" || cs.visibility === "hidden") return;
+      var f = fit(cs.objectFit, sw, sh, r);
+      try {
+        ctx.drawImage(node, f[0], f[1], f[2], f[3]);
+      } catch (e) {
+        // an image from another origin can refuse to draw; leave it out
+      }
+    }
+    function drawModal(m) {
+      var cs = window.getComputedStyle(m);
+      if (cs.display === "none" || cs.visibility === "hidden") return;
+      var r = m.getBoundingClientRect();
+      if (!hits(r)) return;
+      ctx.globalAlpha = parseFloat(cs.opacity);
+      if (isNaN(ctx.globalAlpha)) ctx.globalAlpha = 1;
+      var bg = cs.backgroundColor;
+      if (bg && bg !== "transparent" && bg !== "rgba(0, 0, 0, 0)") {
+        ctx.fillStyle = bg;
+        ctx.fillRect(r.left, r.top, r.width, r.height);
+      }
+      var head = m.querySelector(".modalHeader");
+      if (head) {
+        var hr = head.getBoundingClientRect();
+        ctx.strokeStyle = "#00ff00";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(hr.left + 0.5, hr.top + 0.5, hr.width - 1, hr.height - 1);
+        var title = head.querySelector(".modalTitle");
+        if (title && title.textContent) {
+          var ts = window.getComputedStyle(title);
+          ctx.font = ts.fontStyle + " " + ts.fontWeight + " " + ts.fontSize + " " + ts.fontFamily;
+          ctx.fillStyle = ts.color;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(title.textContent, hr.left + hr.width / 2, hr.top + hr.height / 2, Math.max(hr.width - 70, 10));
+        }
+        var aqua = head.querySelector(".aquaButton");
+        if (aqua) {
+          var ar = aqua.getBoundingClientRect();
+          ctx.fillStyle = window.getComputedStyle(aqua).backgroundColor;
+          ctx.beginPath();
+          ctx.arc(ar.left + ar.width / 2, ar.top + ar.height / 2, ar.width / 2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      Array.prototype.forEach.call(m.querySelectorAll("video, img"), drawMedia);
+      ctx.globalAlpha = 1;
+    }
+
+    function update() {
+      var s = Math.min(1, REF_W / Math.max(grab.w, 1));
+      var w = Math.max(2, Math.round(grab.w * s));
+      var h = Math.max(2, Math.round(grab.h * s));
+      if (cv.width !== w || cv.height !== h) {
+        cv.width = w;
+        cv.height = h;
+      }
+      ctx.setTransform(s, 0, 0, s, -grab.x * s, -grab.y * s);
+      ctx.globalAlpha = 1;
+      var colors = window.galleryColors;
+      ctx.fillStyle = (colors && colors.c1) || window.getComputedStyle(document.querySelector(".mainContainer")).backgroundColor;
+      ctx.fillRect(grab.x, grab.y, grab.w, grab.h);
+      Array.prototype.forEach.call(document.querySelectorAll(".glyph img"), drawMedia);
+      var mods = Array.prototype.map.call(document.querySelectorAll(".modalContainer"), function (m, i) {
+        return { m: m, z: parseInt(window.getComputedStyle(m).zIndex, 10) || 0, i: i };
+      });
+      mods.sort(function (a, b) { return a.z - b.z || a.i - b.i; });
+      mods.forEach(function (o) { drawModal(o.m); });
+    }
+
+    return { key: "pagegrab", video: null, canvas: cv, update: update, stream: null, hidden: false };
+  }
+
+  function acquire(key) {
+    if (sources[key]) {
+      sources[key].users++;
+      return Promise.resolve(sources[key]);
+    }
+    var p;
+    if (key === "cam-user" || key === "cam-env") {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        return Promise.reject(new Error("Camera access needs HTTPS (or localhost)."));
+      }
+      p = openCamera(key)
+        .then(function (stream) {
+          var v = hiddenVideo();
+          v.srcObject = stream;
+          return v.play().then(function () {
+            return { key: key, video: v, stream: stream, hidden: true };
+          });
+        });
+    } else if (key === "screen") {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+        return Promise.reject(new Error("Screen grab is not available in this browser (desktop browsers only)."));
+      }
+      p = navigator.mediaDevices
+        .getDisplayMedia({
+          video: { frameRate: 30, cursor: "never" },
+          audio: false,
+          preferCurrentTab: true,
+          selfBrowserSurface: "include",
+          surfaceSwitching: "exclude"
+        })
+        .then(function (stream) {
+          var track = stream.getVideoTracks()[0];
+          var surface = track.getSettings && track.getSettings().displaySurface;
+          var v = hiddenVideo();
+          v.srcObject = stream;
+          track.addEventListener("ended", function () { dropSourceEverywhere("screen"); });
+          return v.play().then(function () {
+            if (surface && surface !== "browser") {
+              setStatus('Tip: choose "This tab" in the share dialog so the grab frame lines up with the page.');
+            }
+            return { key: key, video: v, stream: stream, hidden: true };
+          });
+        });
+    } else if (key === "pagegrab") {
+      // no permission needed: the frame's contents are redrawn from the page's own elements
+      p = Promise.resolve(makePageGrab());
+    } else {
+      return Promise.reject(new Error("Unknown source"));
+    }
+    return p.then(function (src) {
+      src.users = 1;
+      src.lastT = -1;
+      src.w = 0;
+      src.h = 0;
+      src.tex = null;
+      sources[key] = src;
+      return src;
+    });
+  }
+
+  function release(key) {
+    var s = sources[key];
+    if (!s) return;
+    s.users--;
+    if (s.users > 0) return;
+    delete sources[key];
+    if (G && s.tex) G.gl.deleteTexture(s.tex);
+    if (s.stream) s.stream.getTracks().forEach(function (t) { t.stop(); });
+    if (s.hidden && s.video.parentNode) {
+      s.video.srcObject = null;
+      s.video.parentNode.removeChild(s.video);
+    }
+    if (key === "screen" || key === "pagegrab") updateGrabFrame();
+  }
+
+  function setChannelSource(n, key, quiet) {
+    var c = chan[n];
+    var token = ++c.token;
+    if (c.src) {
+      release(c.key);
+      c.src = null;
+    }
+    c.key = "none";
+    c.want = key;
+    updateGrabFrame();
+    if (key === "none") {
+      syncSourceSelects();
+      return Promise.resolve();
+    }
+    if (key === "screen" || key === "pagegrab") showGrabFrame(true);
+    if (!quiet) setStatus("Starting " + sourceLabel(key) + "...");
+    return acquire(key).then(
+      function (src) {
+        if (token !== c.token) {
+          release(key); // the channel moved on while this was starting
+          return;
+        }
+        c.src = src;
+        c.key = key;
+        S["ch" + n + ".flip"].v = key === "cam-user" ? 1 : 0;
+        refreshUI();
+        updateGrabFrame();
+        setStatus("");
+      },
+      function (err) {
+        if (token !== c.token) return;
+        c.want = "none";
+        c.key = "none";
+        updateGrabFrame();
+        syncSourceSelects();
+        setStatus(err && err.message ? err.message : "Could not start the source.");
+      }
+    );
+  }
+
+  function dropSourceEverywhere(key) {
+    for (var n = 1; n <= 2; n++) {
+      if (chan[n].key === key || chan[n].want === key) {
+        // the source ended on its own (the user stopped sharing)
+        var c = chan[n];
+        c.token++;
+        if (c.src) release(c.key);
+        c.src = null;
+        c.key = "none";
+        c.want = "none";
+      }
+    }
+    updateGrabFrame();
+    syncSourceSelects();
+  }
+
+  function sourceLabel(key) {
+    if (key === "cam-user") return "front camera";
+    if (key === "cam-env") return "rear camera";
+    if (key === "screen") return "screen grab";
+    if (key === "pagegrab") return "page grab";
+    return key;
+  }
+
+  function attachClose($btn, fn) {
+    $btn.on("click touchstart", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      fn();
+    });
+    $btn.on("touchmove touchend", function (e) { e.stopPropagation(); });
+  }
+
+  function raise($el) {
+    $(".modalContainer").css("zIndex", "0");
+    $el.css("zIndex", "9999");
+  }
+
+  // ---------------------------------------------------------------------
+  // Screen grab frame: a transparent window whose interior is captured
+  // ---------------------------------------------------------------------
+  var $frame = null;
+  function buildGrabFrame() {
+    if ($frame) return;
+    $frame = $(
+      '<div class="waaavesGrab" style="display:none">' +
+        '<div class="waaavesGrab__bar">GRAB FRAME <span class="waaavesGrab__size"></span></div>' +
+        '<div class="waaavesGrab__resize"></div></div>'
+    );
+    $("body").append($frame);
+    var drag = null;
+    function clampFrame() {
+      var vw = window.innerWidth;
+      var vh = window.innerHeight;
+      grab.w = Math.max(60, Math.min(grab.w, vw));
+      grab.h = Math.max(60, Math.min(grab.h, vh));
+      grab.x = Math.max(0, Math.min(grab.x, vw - grab.w - 20)); // 20: room for the resize handle
+      grab.y = Math.max(26, Math.min(grab.y, vh - grab.h - 20)); // 26: room for the label above the frame
+    }
+    $frame.data("clamp", clampFrame);
+    // Native pointer events (the old jQuery here does not pass pointer ids through). The move and
+    // release listeners live on the window, so a drag keeps working when the pointer leaves the handle
+    // and even when it crosses an iframe or a video.
+    function startDrag(mode) {
+      return function (e) {
+        drag = { mode: mode, sx: e.clientX, sy: e.clientY, x: grab.x, y: grab.y, w: grab.w, h: grab.h };
+        $frame.addClass("is-dragging");
+        e.preventDefault();
+        e.stopPropagation();
+      };
+    }
+    $frame.find(".waaavesGrab__bar")[0].addEventListener("pointerdown", startDrag("move"));
+    $frame.find(".waaavesGrab__resize")[0].addEventListener("pointerdown", startDrag("size"));
+    window.addEventListener("pointermove", function (e) {
+      if (!drag) return;
+      var dx = e.clientX - drag.sx;
+      var dy = e.clientY - drag.sy;
+      if (drag.mode === "move") {
+        grab.x = drag.x + dx;
+        grab.y = drag.y + dy;
+      } else {
+        grab.w = drag.w + dx;
+        grab.h = drag.h + dy;
+      }
+      clampFrame();
+      layoutGrabFrame();
+    });
+    function endDrag() {
+      if (!drag) return;
+      drag = null;
+      $frame.removeClass("is-dragging");
+      syncGrabInputs();
+    }
+    window.addEventListener("pointerup", endDrag);
+    window.addEventListener("pointercancel", endDrag);
+    $(window).on("resize", function () {
+      clampFrame();
+      layoutGrabFrame();
+    });
+  }
+  function layoutGrabFrame() {
+    if (!$frame) return;
+    $frame.css({ left: grab.x + "px", top: grab.y + "px", width: grab.w + "px", height: grab.h + "px" });
+    $frame.find(".waaavesGrab__size").text(Math.round(grab.w) + " x " + Math.round(grab.h));
+    if (grabInputs) {
+      grabInputs.w.val(Math.round(grab.w));
+      grabInputs.h.val(Math.round(grab.h));
+    }
+  }
+  function showGrabFrame(show) {
+    buildGrabFrame();
+    if (show) {
+      $frame.data("clamp")();
+      layoutGrabFrame();
+      $frame.show();
+    } else {
+      $frame.hide();
+    }
+  }
+  function updateGrabFrame() {
+    var using = [chan[1].want, chan[2].want].some(function (k) { return k === "screen" || k === "pagegrab"; });
+    if ($frame || using) showGrabFrame(using);
+    if ($app) $app.find(".waaavesApp__grabRow").toggle(using);
+  }
+  var grabInputs = null;
+  function syncGrabInputs() {
+    layoutGrabFrame();
+  }
+
+  // ---------------------------------------------------------------------
+  // UI
+  // ---------------------------------------------------------------------
+  var uiRefs = []; // sync functions
+  function refreshUI() {
+    uiRefs.forEach(function (f) { f(); });
+  }
+  function fmt(v, step) {
+    if (step >= 1) return String(Math.round(v));
+    var d = step >= 0.1 ? 1 : step >= 0.01 ? 2 : 3;
+    return Number(v).toFixed(d);
+  }
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  function makeRange(min, max, step, val, onInput) {
+    var r = el("input");
+    r.type = "range";
+    r.min = min;
+    r.max = max;
+    r.step = step;
+    r.value = val;
+    r.addEventListener("input", function () { onInput(parseFloat(r.value)); });
+    return r;
+  }
+
+  function paramRow(key, labelPrefix) {
+    var o = S[key];
+    var spec = o.spec;
+    var row = el("div", "wp");
+    var main = el("div", "wp__main");
+    var label = el("label", "wp__label", (labelPrefix || "") + spec.label);
+    main.appendChild(label);
+    if (spec.type === "select") {
+      var sel = el("select", "wp__select");
+      spec.options.forEach(function (t, i) {
+        var op = el("option", "", t);
+        op.value = i;
+        sel.appendChild(op);
+      });
+      sel.addEventListener("change", function () { o.v = parseInt(sel.value, 10); });
+      main.appendChild(sel);
+      uiRefs.push(function () { sel.value = o.v; });
+      row.appendChild(main);
+      return row;
+    }
+    if (spec.type === "toggle") {
+      var cb = el("input");
+      cb.type = "checkbox";
+      cb.addEventListener("change", function () { o.v = cb.checked ? 1 : 0; });
+      main.appendChild(cb);
+      uiRefs.push(function () { cb.checked = !!o.v; });
+      row.appendChild(main);
+      return row;
+    }
+    var out = el("span", "wp__val");
+    var rng = makeRange(spec.min, spec.max, spec.step, o.v, function (v) {
+      o.v = v;
+      out.textContent = fmt(v, spec.step);
+    });
+    main.appendChild(rng);
+    main.appendChild(out);
+    var span = spec.max - spec.min;
+    var hasExtra = !spec.nolfo || spec.tm;
+    var extra = null;
+    var tilde = null;
+    if (hasExtra) {
+      tilde = el("button", "wp__tilde", "~");
+      tilde.type = "button";
+      tilde.title = "LFO" + (spec.tm ? " and texmod" : "");
+      main.appendChild(tilde);
+      extra = el("div", "wp__extra");
+      extra.style.display = "none";
+      var syncs = [];
+      if (!spec.nolfo) {
+        var amp = el("label", "wp__sub", "lfo amp");
+        var ampR = makeRange(0, span / 2, spec.step, o.a, function (v) { o.a = v; mark(); ampO.textContent = fmt(v, spec.step); });
+        var ampO = el("span", "wp__val");
+        amp.appendChild(ampR);
+        amp.appendChild(ampO);
+        var rate = el("label", "wp__sub", "lfo rate");
+        var rateR = makeRange(0, 30, 0.1, o.r, function (v) { o.r = v; mark(); rateO.textContent = fmt(v, 0.1); });
+        var rateO = el("span", "wp__val");
+        rate.appendChild(rateR);
+        rate.appendChild(rateO);
+        extra.appendChild(amp);
+        extra.appendChild(rate);
+        syncs.push(function () {
+          ampR.value = o.a;
+          ampO.textContent = fmt(o.a, spec.step);
+          rateR.value = o.r;
+          rateO.textContent = fmt(o.r, 0.1);
+        });
+      }
+      if (spec.tm) {
+        var tmL = el("label", "wp__sub", "texmod amount");
+        var tmR = makeRange(-span, span, spec.step, o.tm, function (v) { o.tm = v; mark(); tmO.textContent = fmt(v, spec.step); });
+        var tmO = el("span", "wp__val");
+        tmL.appendChild(tmR);
+        tmL.appendChild(tmO);
+        extra.appendChild(tmL);
+        syncs.push(function () {
+          tmR.value = o.tm;
+          tmO.textContent = fmt(o.tm, spec.step);
+        });
+      }
+      var mark = function () {
+        tilde.classList.toggle("is-on", !!(o.a && o.r) || !!o.tm);
+      };
+      tilde.addEventListener("click", function () {
+        extra.style.display = extra.style.display === "none" ? "" : "none";
+      });
+      uiRefs.push(function () {
+        syncs.forEach(function (f) { f(); });
+        mark();
+      });
+    }
+    uiRefs.push(function () {
+      rng.value = o.v;
+      out.textContent = fmt(o.v, spec.step);
+    });
+    row.appendChild(main);
+    if (extra) row.appendChild(extra);
+    return row;
+  }
+
+  function sourceSelect(n) {
+    var sel = el("select", "wp__select waaavesSrc");
+    sel.setAttribute("data-ch", n);
+    function group(label, items) {
+      var g = el("optgroup");
+      g.label = label;
+      items.forEach(function (it) {
+        var op = el("option", "", it[1]);
+        op.value = it[0];
+        g.appendChild(op);
+      });
+      sel.appendChild(g);
+    }
+    var none = el("option", "", "Off");
+    none.value = "none";
+    sel.appendChild(none);
+    group("Cameras", [
+      ["cam-user", "Front camera / laptop webcam"],
+      ["cam-env", "Rear camera (phones)"]
+    ]);
+    group("This page", [
+      ["pagegrab", "Page grab window (no permission: videos, images, boxes)"],
+      ["screen", "Screen grab window (asks permission: captures everything in this tab)"]
+    ]);
+    sel.addEventListener("change", function () { setChannelSource(n, sel.value); });
+    return sel;
+  }
+  function syncSourceSelects() {
+    if (!$app) return;
+    $app.find(".waaavesSrc").each(function () {
+      var n = parseInt(this.getAttribute("data-ch"), 10);
+      this.value = chan[n].want || "none";
+    });
+  }
+
+  function buildPanel() {
+    uiRefs = [];
+    var panel = $app.find(".waaavesApp__panel")[0];
+    panel.innerHTML = "";
+    var tabs = el("div", "waaavesApp__tabs");
+    var body = el("div", "waaavesApp__body");
+    panel.appendChild(tabs);
+    panel.appendChild(body);
+    var pages = {};
+    var names = ["Input", "CH1", "CH2", "FB0", "FB1", "FB2", "FB3", "Global"];
+    var tabEls = {};
+    function show(name) {
+      names.forEach(function (n) {
+        pages[n].style.display = n === name ? "" : "none";
+        tabEls[n].classList.toggle("is-on", n === name);
+      });
+    }
+    names.forEach(function (n) {
+      var b = el("button", "waaavesApp__tab", n);
+      b.type = "button";
+      b.addEventListener("click", function () { show(n); });
+      tabs.appendChild(b);
+      tabEls[n] = b;
+      var pg = el("div", "waaavesApp__page");
+      pages[n] = pg;
+      body.appendChild(pg);
+    });
+
+    // Input page
+    var inp = pages.Input;
+    [1, 2].forEach(function (n) {
+      var r = el("div", "wp");
+      var m = el("div", "wp__main");
+      m.appendChild(el("label", "wp__label", "Channel " + n));
+      m.appendChild(sourceSelect(n));
+      r.appendChild(m);
+      inp.appendChild(r);
+    });
+    var grabRow = el("div", "waaavesApp__grabRow");
+    grabRow.style.display = "none";
+    grabRow.appendChild(el("div", "wp__note", "Grab frame: drag the dashed frame by its label and resize it from the corner handle. Whatever is inside it, including other modals dragged through it, becomes the picture. The page grab redraws playing videos, gifs and images, modal boxes and their titles without asking permission; the screen grab captures everything, text and embedded players included, but the browser asks first."));
+    var gl = el("label", "wp__sub", "width");
+    var gw = el("input");
+    gw.type = "number";
+    gw.min = 60;
+    gl.appendChild(gw);
+    var gl2 = el("label", "wp__sub", "height");
+    var gh = el("input");
+    gh.type = "number";
+    gh.min = 60;
+    gl2.appendChild(gh);
+    var g43 = el("button", "waaavesApp__btn", "4:3");
+    g43.type = "button";
+    g43.addEventListener("click", function () {
+      grab.h = Math.round((grab.w * 3) / 4);
+      $frame.data("clamp")();
+      layoutGrabFrame();
+    });
+    function fromInputs() {
+      grab.w = parseFloat(gw.value) || grab.w;
+      grab.h = parseFloat(gh.value) || grab.h;
+      $frame.data("clamp")();
+      layoutGrabFrame();
+    }
+    gw.addEventListener("change", fromInputs);
+    gh.addEventListener("change", fromInputs);
+    grabRow.appendChild(gl);
+    grabRow.appendChild(gl2);
+    grabRow.appendChild(g43);
+    inp.appendChild(grabRow);
+    grabInputs = { w: $(gw), h: $(gh) };
+    var hint = el(
+      "div",
+      "wp__note",
+      "Cameras need https:// or localhost. Drag the page's own video modals through a grab frame to feed them in."
+    );
+    inp.appendChild(hint);
+    var camRow = el("div", "wp");
+    var camMain = el("div", "wp__main");
+    camMain.appendChild(el("label", "wp__label", "Camera device"));
+    camSelectEl = el("select", "wp__select");
+    camSelectEl.addEventListener("change", function () {
+      camChoice = camSelectEl.value;
+      try {
+        window.localStorage.setItem("waaavesCamera", camChoice);
+      } catch (e) {}
+      restartCameras();
+    });
+    camMain.appendChild(camSelectEl);
+    camRow.appendChild(camMain);
+    inp.appendChild(camRow);
+    refreshCameraSelect();
+    if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+      navigator.mediaDevices.addEventListener("devicechange", refreshCameraSelect);
+    }
+    // per channel source options
+    var qrow = el("div", "wp");
+    var qm = el("div", "wp__main");
+    qm.appendChild(el("label", "wp__label", "Frame size"));
+    var qs = el("select", "wp__select");
+    [["low", "Low 320 wide (least memory)"], ["medium", "Medium 480 wide"], ["high", "High 640 wide"]].forEach(function (a) {
+      var op = el("option", "", a[1]);
+      op.value = a[0];
+      qs.appendChild(op);
+    });
+    qs.value = quality;
+    qs.addEventListener("change", function () {
+      quality = qs.value;
+      if (G) allocTargets();
+    });
+    qm.appendChild(qs);
+    qrow.appendChild(qm);
+    inp.appendChild(qrow);
+    var orow = el("div", "wp");
+    var om = el("div", "wp__main");
+    om.appendChild(el("label", "wp__label", "Frame shape"));
+    var os = el("select", "wp__select");
+    [["0", "Landscape 4:3"], ["1", "Portrait 3:4"]].forEach(function (a) {
+      var op = el("option", "", a[1]);
+      op.value = a[0];
+      os.appendChild(op);
+    });
+    os.value = wantPortrait ? "1" : "0";
+    os.addEventListener("change", function () {
+      wantPortrait = os.value === "1";
+      if (G) allocTargets();
+    });
+    om.appendChild(os);
+    orow.appendChild(om);
+    inp.appendChild(orow);
+    // channel pages
+    [1, 2].forEach(function (n) {
+      var pg = pages["CH" + n];
+      var h = el("div", "wp__group", "Channel " + n + " picture");
+      pg.appendChild(h);
+      CH_PARAMS.forEach(function (p) { pg.appendChild(paramRow("ch" + n + "." + p.id)); });
+      if (n === 2) {
+        pg.appendChild(el("div", "wp__group", "Channel 2 mix over channel 1"));
+        mixKeyParams(false).forEach(function (p) { pg.appendChild(paramRow("ch2." + p.id)); });
+      }
+    });
+    // feedback pages
+    for (var f = 0; f < 4; f++) {
+      var pg = pages["FB" + f];
+      STAGE_GROUPS.forEach(function (g) {
+        pg.appendChild(el("div", "wp__group", g.name));
+        g.params.forEach(function (p) { pg.appendChild(paramRow("fb" + f + "." + p.id)); });
+      });
+    }
+    GLOBAL_PARAMS.forEach(function (p) { pages.Global.appendChild(paramRow("g." + p.id)); });
+    show("Input");
+    refreshUI();
+    syncSourceSelects();
+  }
+
+  // ---------------------------------------------------------------------
+  // Open / close
+  // ---------------------------------------------------------------------
+  var built = false;
+  function openApp() {
+    $app = $(".modalContainer--waaavesApp");
+    $host = $app.find(".waaavesApp__canvasHost");
+    $status = $app.find(".waaavesApp__status");
+    if (!built) {
+      buildPanel();
+      bindBar();
+      built = true;
+    }
+    $(".modalContainer").css("zIndex", "0");
+    $app.fadeIn().css("zIndex", "9999");
+    if (window.fitModalTitles) window.fitModalTitles(); // the long title shrinks to fit narrow screens
+    if (G) return;
+    try {
+      initGL();
+    } catch (e) {
+      G = null;
+      setStatus(e.message);
+      return;
+    }
+    $host.append(G.canvas);
+    lastFrame = 0;
+    G.raf = requestAnimationFrame(loop);
+    [1, 2].forEach(function (n) {
+      if (chan[n].want && chan[n].want !== "none") setChannelSource(n, chan[n].want);
+    });
+    updateGrabFrame();
+  }
+
+  function closeApp() {
+    $app.fadeOut();
+    for (var n = 1; n <= 2; n++) {
+      var c = chan[n];
+      c.token++;
+      if (c.src) release(c.key);
+      c.src = null;
+      c.key = "none"; // c.want is kept so the same inputs come back next time
+    }
+    teardownGL();
+    if ($frame) $frame.hide();
+  }
+
+  function bindBar() {
+    $app.find(".waaavesApp__pause").on("click", function () {
+      paused = !paused;
+      $(this).text(paused ? "Play" : "Pause");
+    });
+    $app.find(".waaavesApp__clear").on("click", clearHistory);
+    $app.find(".waaavesApp__snap").on("click", function () { snapshotNext = true; });
+    $app.find(".waaavesApp__reset").on("click", function () {
+      resetAll();
+      refreshUI();
+      clearHistory();
+    });
+    $app.find(".waaavesApp__full").on("click", function () {
+      if (G && G.canvas.requestFullscreen) G.canvas.requestFullscreen();
+    });
+    attachClose($app.find(".aquaButton--waaavesApp"), closeApp);
+    $app.draggable({ handle: ".modalHeader" });
+    $app.on("click", function () { raise($app); });
+    var colors = window.galleryColors;
+    if (colors) {
+      $app.css("box-shadow", "0px 0px 32px " + colors.c2);
+      $app.find(".aquaButton--waaavesApp").css("background", colors.c2);
+    }
+  }
+
+  $(document).ready(function () {
+    if (!$(".modalContainer--waaavesApp").length) return;
+    $(".button--waaavesApp").on("click", openApp);
+    $(window).on("pagehide beforeunload", function () {
+      if (G) teardownGL();
+    });
+  });
+
+  window.Waaaves = { open: openApp, close: closeApp, state: S };
+})(jQuery);
