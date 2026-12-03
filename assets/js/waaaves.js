@@ -325,15 +325,41 @@
     "  if (qOn > 0.5) h.z = colorQuantize(h.z, q, 1.0 / max(q, 1.0));\n" +
     "  bri = h.z; return vec4(hsv2rgb(h), 1.0); }\n";
 
-  function numericIds(list) {
-    return list.filter(function (p) { return !p.cpu; });
+  // Every control that reaches the mixer shader, in a fixed order. They are all packed into ONE array of
+  // vec4 (uniform vec4 U[n]) instead of a few hundred separate float uniforms: a phone GPU allows only
+  // 256 fragment uniform vectors (MAX_FRAGMENT_UNIFORM_VECTORS) and every loose float can cost a whole
+  // vector. Each control gets a #define (for example "#define fb2_zoom U[41].y") so the shader code
+  // below can keep using the plain names.
+  var ULIST = null;
+  function uniformList() {
+    if (ULIST) return ULIST;
+    var list = [];
+    function add(prefix, key, spec) {
+      if (spec.cpu) return;
+      list.push({ name: prefix + spec.id, key: key, tm: false, px: spec.px });
+      if (spec.tm) list.push({ name: prefix + "tm_" + spec.id, key: key, tm: true, px: spec.px });
+    }
+    var n, i, g;
+    for (n = 1; n <= 2; n++) {
+      CH_PARAMS.forEach(function (p) { add("ch" + n + "_", "ch" + n + "." + p.id, p); });
+    }
+    mixKeyParams(false).forEach(function (p) { add("ch2_", "ch2." + p.id, p); });
+    for (n = 0; n < 4; n++) {
+      for (g = 0; g < STAGE_GROUPS.length; g++) {
+        for (i = 0; i < STAGE_GROUPS[g].params.length; i++) {
+          add("fb" + n + "_", "fb" + n + "." + STAGE_GROUPS[g].params[i].id, STAGE_GROUPS[g].params[i]);
+        }
+      }
+    }
+    ULIST = list;
+    return list;
   }
 
-  function uniformDecls(prefix, list) {
-    var s = "";
-    numericIds(list).forEach(function (p) {
-      s += "uniform float " + prefix + p.id + ";\n";
-      if (p.tm) s += "uniform float " + prefix + "tm_" + p.id + ";\n";
+  function uniformDecls() {
+    var list = uniformList();
+    var s = "uniform vec4 U[" + Math.ceil(list.length / 4) + "];\n";
+    list.forEach(function (it, i) {
+      s += "#define " + it.name + " U[" + (i >> 2) + "]." + "xyzw".charAt(i & 3) + "\n";
     });
     return s;
   }
@@ -383,13 +409,9 @@
     var s = "#version 300 es\nprecision highp float;\nprecision highp sampler2D;\n";
     s += "uniform sampler2D ch1Tex; uniform sampler2D ch2Tex; uniform sampler2D fb0; uniform sampler2D fb1; uniform sampler2D fb2; uniform sampler2D fb3;\n";
     s += "uniform vec2 ch1Cover; uniform vec4 ch1Rect; uniform vec2 ch2Cover; uniform vec4 ch2Rect;\n";
-    var allStage = [];
-    STAGE_GROUPS.forEach(function (g) { allStage = allStage.concat(g.params); });
-    s += uniformDecls("ch1_", CH_PARAMS);
-    s += uniformDecls("ch2_", CH_PARAMS.concat(mixKeyParams(false)));
-    for (var i = 0; i < 4; i++) s += uniformDecls("fb" + i + "_", allStage);
+    s += uniformDecls();
     s += MIXER_COMMON;
-    for (i = 0; i < 4; i++) s += stageGLSL(i);
+    for (var i = 0; i < 4; i++) s += stageGLSL(i);
     s +=
       "void main(){ float b1; float b2;\n" +
       "  vec4 c1 = chProc(ch1Tex, ch1Cover, ch1Rect, ch1_flip, ch1_scale, vec3(ch1_attH, ch1_attS, ch1_attB), vec3(ch1_invH, ch1_invS, ch1_invB), ch1_qOn, ch1_q, ch1_hm, ch1_vm, b1);\n" +
@@ -531,27 +553,12 @@
       gl.uniform1i(gl.getUniformLocation(G.progs[n].p, "src"), 0);
     });
 
-    // list of uniforms fed from state every frame
-    var list = [];
-    function add(prefix, key, spec) {
-      var o = S[key];
-      if (spec.cpu) return;
-      list.push({ name: prefix + spec.id, o: o, tm: false, px: spec.px });
-      if (spec.tm) list.push({ name: prefix + "tm_" + spec.id, o: o, tm: true, px: spec.px });
-    }
-    var n, i, g;
-    for (n = 1; n <= 2; n++) {
-      CH_PARAMS.forEach(function (p) { add("ch" + n + "_", "ch" + n + "." + p.id, p); });
-    }
-    mixKeyParams(false).forEach(function (p) { add("ch2_", "ch2." + p.id, p); });
-    for (n = 0; n < 4; n++) {
-      for (g = 0; g < STAGE_GROUPS.length; g++) {
-        for (i = 0; i < STAGE_GROUPS[g].params.length; i++) {
-          add("fb" + n + "_", "fb" + n + "." + STAGE_GROUPS[g].params[i].id, STAGE_GROUPS[g].params[i]);
-        }
-      }
-    }
-    G.uniforms = list;
+    // the controls fed from state every frame, written into one packed array (see uniformList)
+    G.uniforms = uniformList().map(function (it) {
+      return { name: it.name, o: S[it.key], tm: it.tm, px: it.px };
+    });
+    G.ubuf = new Float32Array(Math.ceil(G.uniforms.length / 4) * 4);
+    G.uloc = gl.getUniformLocation(m.p, "U");
     canvas.addEventListener("webglcontextlost", function (e) {
       e.preventDefault();
       // teardownGL() loses the context on purpose; only report a loss in the live session
@@ -702,12 +709,14 @@
     setU(gl, pr, "ch1Rect", v1.rect);
     setU(gl, pr, "ch2Cover", v2.cover);
     setU(gl, pr, "ch2Rect", v2.rect);
+    var ub = G.ubuf;
     for (var u = 0; u < G.uniforms.length; u++) {
       var it = G.uniforms[u];
       var val = it.tm ? it.o.tm : ev(it.o);
       if (it.px) val *= pxScale;
-      setU(gl, pr, it.name, val);
+      ub[u] = val;
     }
+    gl.uniform4fv(G.uloc, ub);
     drawFull(pr, W, H);
 
     // blur: draw -> tmp
@@ -804,7 +813,8 @@
     v.playsInline = true;
     v.setAttribute("playsinline", "");
     v.setAttribute("muted", "");
-    v.style.cssText = "position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0;pointer-events:none;";
+    // inside the viewport but invisible: some phone browsers stop updating a video that is off screen
+    v.style.cssText = "position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none;z-index:-1;";
     document.body.appendChild(v);
     return v;
   }
@@ -820,6 +830,7 @@
     camChoice = window.localStorage.getItem("waaavesCamera") || "auto";
   } catch (e) {}
   var camSelectEl = null;
+  var HAS_DISPLAY_CAPTURE = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
 
   // getUserMedia with a time limit (an embedded browser that cannot show the permission prompt never answers)
   function gum(constraints) {
@@ -864,9 +875,9 @@
       if (id && ids.indexOf(id) < 0) ids.push(id);
     }
     if (camChoice !== "auto" && cams.some(function (c) { return c.deviceId === camChoice; })) return [camChoice];
-    if (key === "cam-env") {
-      cams.forEach(function (c) { if (/back|rear|environment/i.test(c.label)) add(c.deviceId); });
-    }
+    // phones list several cameras; take the one facing the right way first
+    var want = key === "cam-env" ? /back|rear|environment/i : /front|user|selfie/i;
+    cams.forEach(function (c) { if (want.test(c.label)) add(c.deviceId); });
     cams.filter(function (c) { return !VIRTUAL_RE.test(c.label); }).forEach(function (c) { add(c.deviceId); });
     cams.forEach(function (c) { add(c.deviceId); });
     return ids;
@@ -1092,7 +1103,13 @@
     var p;
     if (key === "cam-user" || key === "cam-env") {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        return Promise.reject(new Error("Camera access needs HTTPS (or localhost)."));
+        return Promise.reject(
+          new Error(
+            window.isSecureContext === false
+              ? "The camera only works on https:// pages. This page was opened over plain http (" + location.host + "), so the browser hides the camera."
+              : "This browser does not offer camera access."
+          )
+        );
       }
       p = openCamera(key)
         .then(function (stream) {
@@ -1493,10 +1510,10 @@
       ["cam-user", "Front camera / laptop webcam"],
       ["cam-env", "Rear camera (phones)"]
     ]);
-    group("This page", [
-      ["pagegrab", "Page grab window (no permission: videos, images, boxes)"],
-      ["screen", "Screen grab window (asks permission: captures everything in this tab)"]
-    ]);
+    // phone browsers (Chrome for Android, iOS) have no screen capture at all, so only the page grab is offered
+    var pageItems = [["pagegrab", "Page grab window (no permission: videos, images, boxes)"]];
+    if (HAS_DISPLAY_CAPTURE) pageItems.push(["screen", "Screen grab window (asks permission: captures everything in this tab)"]);
+    group("This page", pageItems);
     sel.addEventListener("change", function () { setChannelSource(n, sel.value); });
     return sel;
   }
@@ -1585,7 +1602,13 @@
       inp.appendChild(grabRow);
       grabInputs[n] = { w: $(gw), h: $(gh) };
     });
-    var grabNote = el("div", "wp__note waaavesApp__grabNote", "Grab frames: drag a dashed frame by its label and resize it from the corner handle. Whatever is inside it, including other modals dragged through it, becomes that channel's picture, so two channels can watch two different parts of the page. The page grab redraws playing videos, gifs and images, modal boxes and their titles without asking permission; the screen grab captures everything, text and embedded players included, but the browser asks first (once, shared by both channels).");
+    var grabNote = el(
+      "div",
+      "wp__note waaavesApp__grabNote",
+      HAS_DISPLAY_CAPTURE
+        ? "Grab frames: drag a dashed frame by its label and resize it from the corner handle. Whatever is inside it, including other modals dragged through it, becomes that channel's picture, so two channels can watch two different parts of the page. The page grab redraws playing videos, gifs and images, modal boxes and their titles without asking permission; the screen grab captures everything, text and embedded players included, but the browser asks first (once, shared by both channels)."
+        : "Grab frames: drag a dashed frame by its label and resize it from the corner handle. Whatever is inside it, including other modals dragged through it, becomes that channel's picture, so two channels can watch two different parts of the page. The page grab redraws playing videos, gifs and images, modal boxes and their titles (it cannot draw text or embedded players, and this browser has no real screen capture)."
+    );
     grabNote.style.display = "none";
     inp.appendChild(grabNote);
     var hint = el(
@@ -1677,6 +1700,11 @@
   // ---------------------------------------------------------------------
   var built = false;
   function openApp() {
+    // phones get their own layout (assets/js/waaavesMobile.js); it drives the same engine
+    if (window.WaaavesMobile && window.WaaavesMobile.wanted()) {
+      window.WaaavesMobile.open();
+      return;
+    }
     $app = $(".modalContainer--waaavesApp");
     $monitor = $(".modalContainer--waaavesMonitor");
     $host = $monitor.find(".waaavesApp__canvasHost");
@@ -1692,13 +1720,18 @@
     raiseApp($app);
     layoutMonitorBar();
     if (window.fitModalTitles) window.fitModalTitles(); // the long title shrinks to fit narrow screens
-    if (G) return;
+    startEngine();
+  }
+
+  // the WebGL part, shared by the desktop windows and the phone layout (needs $app, $monitor, $host, $status)
+  function startEngine() {
+    if (G) return true;
     try {
       initGL();
     } catch (e) {
       G = null;
       setStatus(e.message);
-      return;
+      return false;
     }
     $host.append(G.canvas);
     lastFrame = 0;
@@ -1707,11 +1740,10 @@
       if (chan[n].want && chan[n].want !== "none") setChannelSource(n, chan[n].want);
     });
     updateGrabFrame();
+    return true;
   }
 
-  function closeApp() {
-    $app.fadeOut();
-    $monitor.fadeOut();
+  function stopEngine() {
     for (var n = 1; n <= 2; n++) {
       var c = chan[n];
       c.token++;
@@ -1721,6 +1753,12 @@
     }
     teardownGL();
     hideGrabFrames();
+  }
+
+  function closeApp() {
+    $app.fadeOut();
+    $monitor.fadeOut();
+    stopEngine();
   }
 
   function bindBar() {
@@ -1826,4 +1864,41 @@
   });
 
   window.Waaaves = { open: openApp, close: closeApp, state: S };
+
+  // The engine's handles for the phone layout (waaavesMobile.js), which supplies its own windows.
+  window.WaaavesCore = {
+    use: function (refs) {
+      $app = refs.$app;
+      $monitor = refs.$monitor;
+      $host = refs.$host;
+      $status = refs.$status;
+    },
+    buildPanel: buildPanel,
+    start: startEngine,
+    stop: stopEngine,
+    isRunning: function () { return !!G; },
+    togglePause: function () {
+      paused = !paused;
+      return paused;
+    },
+    clearHistory: clearHistory,
+    resetAll: function () {
+      resetAll();
+      refreshUI();
+      clearHistory();
+    },
+    snapshot: function () { snapshotNext = true; },
+    fullscreen: function () {
+      if (G && G.canvas.requestFullscreen) G.canvas.requestFullscreen();
+    },
+    setGrab: function (n, rect) {
+      for (var k in rect) grabs[n][k] = rect[k];
+      if ($frames[n]) {
+        $frames[n].data("clamp")();
+        layoutGrabFrame(n);
+      }
+    },
+    hasDisplayCapture: HAS_DISPLAY_CAPTURE,
+    uniformCount: function () { return uniformList().length; }
+  };
 })(jQuery);

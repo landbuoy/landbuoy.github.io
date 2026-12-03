@@ -595,7 +595,7 @@
 
 /* Game Table Window Styles */
 .game-table-window {
-    position: absolute;
+    position: fixed; /* fixed to the screen, so it never makes the page scroll */
     width: 570px;
     height: 700px;
     border: 1px solid lime;
@@ -2038,13 +2038,49 @@ body.ft-table-closed .domino-window {
         gap: 2px;
     }
 }
+/* While the game table is open the icon box (the video library) fits between the team panels:
+   the panels are 170px wide and 20px from the edges (104px and 4px on narrow screens). */
+body.ft-table-open .landbuoyContainers {
+    left: 190px;
+    right: 190px;
+}
+
+/* No scroll bar on the page during a game (it still scrolls with the wheel or a swipe), and the
+   page itself never scrolls because of the game windows: they are fixed to the screen and can
+   be dragged into view. */
+body.ft-table-open .mainContainer {
+    scrollbar-width: none;
+}
+
+body.ft-table-open .mainContainer::-webkit-scrollbar {
+    display: none;
+}
+
+body.ft-table-open {
+    overflow: hidden;
+}
+
+@media (max-width: 768px) {
+    body.ft-table-open .landbuoyContainers {
+        left: 108px;
+        right: 108px;
+    }
+}
+
 /* Portrait window: the two panels sit side by side below the nav icons
    (--team-panel-top is set by TeamPanelManager.layout() in fortytwo.js) */
 @media (orientation: portrait) {
     .team-panel {
         top: var(--team-panel-top, 170px);
-        bottom: 10px;
+        bottom: auto;
+        height: 36vh; /* the icon box starts underneath (below) */
         width: calc(50% - 15px);
+    }
+    /* Panels are above the icon box instead of beside it, so it spans the full width again */
+    body.ft-table-open .landbuoyContainers {
+        left: 0;
+        right: 0;
+        top: calc(var(--lb-top, 184px) + 36vh + 5px);
     }
     .team-panel--left {
         left: 10px;

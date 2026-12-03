@@ -12,6 +12,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  /* The whole page scrolls (not the icon box) when the icons are taller than the window; the
+     title bar, nav, modals and 42 panels are position: fixed, so they stay where they are */
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 
@@ -417,14 +421,12 @@ ol{margin:0;padding:0}table td,table th{padding:0}.c5{color:#0000ff;font-weight:
 
 .landbuoyContainers{
   image-rendering: smooth;
-  position: fixed;
-  top: 184px; /* Fallback; gallery.js moves this to just below the nav bar */
+  position: absolute; /* scrolls with the page (.mainContainer), never on its own */
+  top: var(--lb-top, 184px); /* scripts.js sets --lb-top to just below the nav bar */
   left: 0;
   right: 0;
-  bottom: 0;
   display: flex;
   align-items: flex-start; /* let the green box be only as tall as its content */
-  overflow-y: auto; /* scroll if the glyphs are taller than the window */
   box-sizing: border-box;
 }
 

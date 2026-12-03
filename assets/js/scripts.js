@@ -222,8 +222,8 @@ $(document).ready(function () {
       if (!bar || !nav) return;
       nav.style.top = Math.ceil(bar.getBoundingClientRect().bottom + 10) + "px";
       // the video library (the green box of icons) sits just below the nav
-      var container = document.querySelector(".landbuoyContainers");
-      if (container) container.style.top = Math.ceil(nav.getBoundingClientRect().bottom + 10) + "px";
+      // (a CSS variable, so the 42 game can push the box lower in a portrait window; see fortytwo.css)
+      document.documentElement.style.setProperty("--lb-top", Math.ceil(nav.getBoundingClientRect().bottom + 10) + "px");
     }
     positionNav();
     $(window).on("load resize orientationchange", positionNav);
