@@ -23,6 +23,7 @@
   <!-- jQuery UI Touch Punch - enables touch support for draggable -->
   <script src="https://cdn.jsdelivr.net/npm/jquery-ui-touch-punch@0.2.3/jquery.ui.touch-punch.min.js"></script>
   <link rel="stylesheet" type="text/css" href="style.css" />
+  <link rel="stylesheet" type="text/css" href="assets/css/waaaves.css" />
   
   <!-- Favicon -->
   <link
@@ -54,8 +55,14 @@
           LAND BUOY
         </div>
       </div>
-      <div class="button button--resume">
-        Max Coker CV
+      <!-- right of the logo: the CV, and the Video Playground app launcher -->
+      <div class="titleBar__right">
+        <div class="button button--resume">
+          Max Coker CV
+        </div>
+        <div class="button button--waaavesApp">
+          Video Playground
+        </div>
       </div>
     </div>
     
@@ -74,18 +81,6 @@
         />
         <span class="button--fortytwo__label">Play 42</span>
       </div>
-      <a class="button--videogallery" href="videoFeedback.html">
-        <img
-          src="assets/img/project icons/mossComposites/marchComp3-6.gif"
-          alt="Happy Triangle Video Playground"
-        />
-      </a>
-      <a class="button--touchdesigner" href="touchdesigner.html">
-        <img
-          src="assets/img/gifs/grass.gif"
-          alt="Video Compositing with TouchDesigner Systems"
-        />
-      </a>
       <div class="glyph glyph--uploadIThought">
         <img
           class="glyphIcon"
@@ -101,6 +96,14 @@
         />
       </div>
     </nav>
+
+    <!-- Video library: one icon per video. assets/js/videoLibrary.js fills this in from
+         assets/video/manifest.js, and each video only loads when its icon is pressed. -->
+    <div class="landbuoyContainers">
+      <div class="landbuoy">
+        <div class="landbuoyProjects"></div>
+      </div>
+    </div>
 
     <!-- Modals -->
     <!-- Information modal -->
@@ -381,7 +384,6 @@
     <!-- Bandcamp modals -->
     <div class="modalContainer modalContainer--uploadIThought">
       <header class="modalHeader">
-        <script type="text/javascript" src="assets/js/landbuoy.A1.patch.js"></script>
         <div class="aquaButton aquaButton--uploadIThought">X</div>
         <h2 class="modalTitle">Upload I Thought</h2>
       </header>
@@ -398,7 +400,6 @@
 
     <div class="modalContainer modalContainer--uploadIIThoughts">
       <header class="modalHeader">
-        <script type="text/javascript" src="assets/js/landBuoy.B1.patch.js"></script>
         <div class="aquaButton aquaButton--uploadIIThoughts">X</div>
         <h2 class="modalTitle">Upload II Thoughts</h2>
       </header>
@@ -413,9 +414,41 @@
       </div>
     </div>
 
+    <!-- Happy Triangle Video Playground app (WebGL2), built by assets/js/waaaves.js the first time it is opened.
+         Two separate, draggable and resizable windows: the output monitor and the control window. -->
+    <div class="modalContainer modalContainer--waaavesMonitor">
+      <header class="modalHeader">
+        <div class="aquaButton aquaButton--waaavesApp">X</div>
+        <div class="waaavesApp__bar">
+          <button type="button" class="waaavesApp__btn waaavesApp__pause">Pause</button>
+          <button type="button" class="waaavesApp__btn waaavesApp__clear">Clear feedback</button>
+          <button type="button" class="waaavesApp__btn waaavesApp__snap">Snapshot</button>
+          <button type="button" class="waaavesApp__btn waaavesApp__full">Fullscreen</button>
+          <button type="button" class="waaavesApp__btn waaavesApp__reset">Reset all</button>
+          <span class="waaavesApp__fps"></span>
+        </div>
+      </header>
+      <div class="waaavesApp__canvasHost"></div>
+      <div class="waaavesApp__barBottom"></div>
+    </div>
+
+    <div class="modalContainer modalContainer--waaavesApp">
+      <header class="modalHeader">
+        <div class="aquaButton aquaButton--waaavesApp">X</div>
+        <h2 class="modalTitle">Happy Triangle Video Playground</h2>
+      </header>
+      <div class="waaavesApp">
+        <div class="waaavesApp__status"></div>
+        <div class="waaavesApp__panel"></div>
+      </div>
+    </div>
+
   </div>
 
   <script type="text/javascript" src="assets/js/scripts.js"></script>
   <script type="text/javascript" src="assets/js/hausaufgabe.js"></script>
+  <script type="text/javascript" src="assets/video/manifest.js"></script>
+  <script type="text/javascript" src="assets/js/videoLibrary.js"></script>
+  <script type="text/javascript" src="assets/js/waaaves.js"></script>
 </body>
 </html>

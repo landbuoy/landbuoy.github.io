@@ -1,44 +1,76 @@
 /* Video Waaaves web app (assets/js/waaaves.js) */
 
-/* ---- the app modal ---- */
-.modalContainer--waaavesApp {
+/* ---- the two app windows: the output monitor and the control window (both draggable and resizable) ---- */
+.modalContainer--waaavesApp,
+.modalContainer--waaavesMonitor {
   display: none;
-  top: 3%;
-  left: 3%;
-  width: 94%;
-  height: 92vh;
   max-width: none;
+  min-width: 200px;
   box-shadow: 0px 0px 32px #ff6347;
   animation: morphFromInverse 180s infinite;
   touch-action: auto; /* sliders and the control panel have to scroll on phones */
 }
 
+.modalContainer--waaavesMonitor {
+  top: 4%;
+  left: 2%;
+  width: 52%;
+  height: 62vh;
+}
+
+.modalContainer--waaavesApp {
+  top: 4%;
+  left: 56%;
+  width: 42%;
+  height: 90vh;
+}
+
 .modalContainer--waaavesApp:hover,
-.modalContainer--waaavesApp .waaavesApp:hover {
+.modalContainer--waaavesApp .waaavesApp:hover,
+.modalContainer--waaavesMonitor:hover {
   cursor: default;
+}
+
+/* resize grips (jQuery UI adds these handles; its own stylesheet is not loaded here) */
+.modalContainer--waaavesApp .ui-resizable-handle,
+.modalContainer--waaavesMonitor .ui-resizable-handle {
+  position: absolute;
+  z-index: 10;
+  touch-action: none;
+}
+
+.ui-resizable-n, .ui-resizable-s { left: 12px; right: 12px; height: 8px; cursor: ns-resize; }
+.ui-resizable-e, .ui-resizable-w { top: 12px; bottom: 12px; width: 8px; cursor: ew-resize; }
+.ui-resizable-n { top: -4px; }
+.ui-resizable-s { bottom: -4px; }
+.ui-resizable-e { right: -4px; }
+.ui-resizable-w { left: -4px; }
+.ui-resizable-ne, .ui-resizable-nw, .ui-resizable-se, .ui-resizable-sw { width: 16px; height: 16px; }
+.ui-resizable-ne { top: -4px; right: -4px; cursor: nesw-resize; }
+.ui-resizable-nw { top: -4px; left: -4px; cursor: nwse-resize; }
+.ui-resizable-sw { bottom: -4px; left: -4px; cursor: nesw-resize; }
+.ui-resizable-se {
+  bottom: -4px;
+  right: -4px;
+  cursor: nwse-resize;
+  background: linear-gradient(135deg, transparent 50%, var(--grip, var(--morph-start, #ff6347)) 50%);
 }
 
 .waaavesApp {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
-  gap: 10px;
+  flex-direction: column;
+  gap: 6px;
   padding: 8px;
   color: #000000;
   font-size: 0.85rem;
 }
 
-.waaavesApp__view {
-  flex: 1 1 56%;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
 .waaavesApp__canvasHost {
   flex: 1 1 auto;
-  min-height: 160px;
+  min-height: 0;
+  margin: 8px;
   display: flex;
   background: #000000;
   border: 1px solid lime;
@@ -55,18 +87,49 @@
   font-weight: bold;
 }
 
-.waaavesApp__bar {
+/* Monitor buttons: one row in the header; the ones that do not fit are moved to the bottom row by
+   layoutMonitorBar(), which also shrinks everything with --bs (1 = full size) as the window narrows. */
+.waaavesApp__bar,
+.waaavesApp__barBottom {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: calc(6px * var(--bs, 1));
+  font-size: calc(0.85rem * var(--bs, 1));
+}
+
+.waaavesApp__bar {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  padding: 4px 8px 4px 3.6rem; /* clears the round X */
+  box-sizing: border-box;
+  color: inherit; /* the header's inverted color */
+  flex-wrap: nowrap;
+}
+
+.waaavesApp__barBottom {
+  display: none;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  padding: 0 8px 8px;
+  color: #000000;
+}
+
+.modalContainer--waaavesMonitor .waaavesApp__btn {
+  flex: 0 0 auto;
+  font-size: calc(0.95rem * var(--bs, 1));
+  padding: calc(3px * var(--bs, 1)) calc(9px * var(--bs, 1));
+  white-space: nowrap;
 }
 
 .waaavesApp__fps {
+  flex: 0 0 auto;
+  min-width: 4.5em;
   margin-left: auto;
+  text-align: right;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-
 .waaavesApp__btn,
 .waaavesApp__tab {
   font-family: "MingLiU", serif;
@@ -217,6 +280,11 @@
   outline-offset: 0;
 }
 
+.waaavesGrab--ch2 {
+  outline-style: dotted; /* channel 2's frame, so the two are easy to tell apart */
+  outline-width: 3px;
+}
+
 .waaavesGrab__bar,
 .waaavesGrab__resize {
   position: absolute;
@@ -252,30 +320,19 @@
   cursor: nwse-resize;
 }
 
-/* ---- phones and narrow windows: picture on top, controls below ---- */
+/* ---- phones and narrow windows: monitor on top, controls below (still draggable and resizable) ---- */
 @media (max-width: 800px) {
-  .modalContainer--waaavesApp {
+  .modalContainer--waaavesMonitor {
     top: 1%;
     left: 1%;
     width: 98%;
-    height: 96vh;
-    min-width: 0;
-  }
-
-  .waaavesApp {
-    flex-direction: column;
-  }
-
-  .waaavesApp__view {
-    flex: 0 0 auto;
-  }
-
-  .waaavesApp__canvasHost {
-    flex: 0 0 auto;
     height: 38vh;
   }
 
-  .waaavesApp__panel {
-    flex: 1 1 auto;
+  .modalContainer--waaavesApp {
+    top: 41%;
+    left: 1%;
+    width: 98%;
+    height: 58vh;
   }
 }

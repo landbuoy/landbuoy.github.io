@@ -407,8 +407,9 @@
   var G = null; // live GL state, null while the app is closed
   var sources = {}; // key -> { key, video, stream, tex, w, h, lastT, users }
   var chan = [null, { want: "cam-user", key: "none", src: null, token: 0 }, { want: "none", key: "none", src: null, token: 0 }];
-  var grab = { x: 80, y: 140, w: 400, h: 300 };
-  var $app, $host, $status;
+  // one grab frame per channel (index 1 and 2), in page pixels
+  var grabs = [null, { x: 80, y: 140, w: 400, h: 300 }, { x: 520, y: 220, w: 400, h: 300 }];
+  var $app, $monitor, $host, $status;
   var paused = false;
   var snapshotNext = false;
   var wantPortrait = window.matchMedia && window.matchMedia("(max-width: 700px)").matches;
@@ -610,6 +611,7 @@
 
   // cover fit and crop for one channel
   function channelView(n) {
+    var grab = grabs[n];
     var c = chan[n];
     var src = c.src;
     var rect = [0, 0, 1, 1];
@@ -656,7 +658,7 @@
     }
     frames++;
     if (t - fpsT > 1000) {
-      $app.find(".waaavesApp__fps").text(Math.round((frames * 1000) / (t - fpsT)) + " fps");
+      $monitor.find(".waaavesApp__fps").text(Math.round((frames * 1000) / (t - fpsT)) + " fps");
       frames = 0;
       fpsT = t;
     }
@@ -978,7 +980,8 @@
   // every visible modal (box, header, title, close button) in stacking order, with the playing videos
   // and images inside them, into a canvas covering the grab frame. Text and embedded players (such as
   // Bandcamp iframes) cannot be redrawn, so those only show up in the real screen grab.
-  function makePageGrab() {
+  function makePageGrab(n) {
+    var grab = grabs[n];
     var cv = document.createElement("canvas");
     cv.width = 320;
     cv.height = 240;
@@ -1078,7 +1081,7 @@
       mods.forEach(function (o) { drawModal(o.m); });
     }
 
-    return { key: "pagegrab", video: null, canvas: cv, update: update, stream: null, hidden: false };
+    return { key: "pagegrab#" + n, video: null, canvas: cv, update: update, stream: null, hidden: false };
   }
 
   function acquire(key) {
@@ -1124,9 +1127,10 @@
             return { key: key, video: v, stream: stream, hidden: true };
           });
         });
-    } else if (key === "pagegrab") {
-      // no permission needed: the frame's contents are redrawn from the page's own elements
-      p = Promise.resolve(makePageGrab());
+    } else if (key.indexOf("pagegrab#") === 0) {
+      // no permission needed: the frame's contents are redrawn from the page's own elements.
+      // Each channel has its own page grab (and its own frame), keyed "pagegrab#1" / "pagegrab#2".
+      p = Promise.resolve(makePageGrab(parseInt(key.slice(9), 10)));
     } else {
       return Promise.reject(new Error("Unknown source"));
     }
@@ -1153,12 +1157,13 @@
       s.video.srcObject = null;
       s.video.parentNode.removeChild(s.video);
     }
-    if (key === "screen" || key === "pagegrab") updateGrabFrame();
+    if (key === "screen" || key.indexOf("pagegrab#") === 0) updateGrabFrame();
   }
 
   function setChannelSource(n, key, quiet) {
     var c = chan[n];
     var token = ++c.token;
+    var skey = key === "pagegrab" ? "pagegrab#" + n : key; // the page grab is one source per channel
     if (c.src) {
       release(c.key);
       c.src = null;
@@ -1170,16 +1175,16 @@
       syncSourceSelects();
       return Promise.resolve();
     }
-    if (key === "screen" || key === "pagegrab") showGrabFrame(true);
+    if (key === "screen" || key === "pagegrab") showGrabFrame(n, true);
     if (!quiet) setStatus("Starting " + sourceLabel(key) + "...");
-    return acquire(key).then(
+    return acquire(skey).then(
       function (src) {
         if (token !== c.token) {
-          release(key); // the channel moved on while this was starting
+          release(skey); // the channel moved on while this was starting
           return;
         }
         c.src = src;
-        c.key = key;
+        c.key = skey;
         S["ch" + n + ".flip"].v = key === "cam-user" ? 1 : 0;
         refreshUI();
         updateGrabFrame();
@@ -1237,14 +1242,17 @@
   // ---------------------------------------------------------------------
   // Screen grab frame: a transparent window whose interior is captured
   // ---------------------------------------------------------------------
-  var $frame = null;
-  function buildGrabFrame() {
-    if ($frame) return;
-    $frame = $(
-      '<div class="waaavesGrab" style="display:none">' +
-        '<div class="waaavesGrab__bar">GRAB FRAME <span class="waaavesGrab__size"></span></div>' +
+  var $frames = [null, null, null]; // one grab frame per channel
+  var grabInputs = [null, null, null];
+  function buildGrabFrame(n) {
+    if ($frames[n]) return;
+    var grab = grabs[n];
+    var $frame = $(
+      '<div class="waaavesGrab waaavesGrab--ch' + n + '" style="display:none">' +
+        '<div class="waaavesGrab__bar">CH' + n + ' GRAB FRAME <span class="waaavesGrab__size"></span></div>' +
         '<div class="waaavesGrab__resize"></div></div>'
     );
+    $frames[n] = $frame;
     $("body").append($frame);
     var drag = null;
     function clampFrame() {
@@ -1263,6 +1271,8 @@
       return function (e) {
         drag = { mode: mode, sx: e.clientX, sy: e.clientY, x: grab.x, y: grab.y, w: grab.w, h: grab.h };
         $frame.addClass("is-dragging");
+        $frame.css("zIndex", 9002); // the frame being used sits on top of the other one
+        if ($frames[3 - n]) $frames[3 - n].css("zIndex", 9001);
         e.preventDefault();
         e.stopPropagation();
       };
@@ -1281,48 +1291,55 @@
         grab.h = drag.h + dy;
       }
       clampFrame();
-      layoutGrabFrame();
+      layoutGrabFrame(n);
     });
     function endDrag() {
       if (!drag) return;
       drag = null;
       $frame.removeClass("is-dragging");
-      syncGrabInputs();
+      layoutGrabFrame(n);
     }
     window.addEventListener("pointerup", endDrag);
     window.addEventListener("pointercancel", endDrag);
     $(window).on("resize", function () {
       clampFrame();
-      layoutGrabFrame();
+      layoutGrabFrame(n);
     });
   }
-  function layoutGrabFrame() {
+  function layoutGrabFrame(n) {
+    var $frame = $frames[n];
     if (!$frame) return;
+    var grab = grabs[n];
     $frame.css({ left: grab.x + "px", top: grab.y + "px", width: grab.w + "px", height: grab.h + "px" });
     $frame.find(".waaavesGrab__size").text(Math.round(grab.w) + " x " + Math.round(grab.h));
-    if (grabInputs) {
-      grabInputs.w.val(Math.round(grab.w));
-      grabInputs.h.val(Math.round(grab.h));
+    if (grabInputs[n]) {
+      grabInputs[n].w.val(Math.round(grab.w));
+      grabInputs[n].h.val(Math.round(grab.h));
     }
   }
-  function showGrabFrame(show) {
-    buildGrabFrame();
+  function showGrabFrame(n, show) {
+    buildGrabFrame(n);
     if (show) {
-      $frame.data("clamp")();
-      layoutGrabFrame();
-      $frame.show();
+      $frames[n].data("clamp")();
+      layoutGrabFrame(n);
+      $frames[n].show();
     } else {
-      $frame.hide();
+      $frames[n].hide();
     }
+  }
+  function hideGrabFrames() {
+    [1, 2].forEach(function (n) { if ($frames[n]) $frames[n].hide(); });
+  }
+  function usesGrab(n) {
+    return chan[n].want === "screen" || chan[n].want === "pagegrab";
   }
   function updateGrabFrame() {
-    var using = [chan[1].want, chan[2].want].some(function (k) { return k === "screen" || k === "pagegrab"; });
-    if ($frame || using) showGrabFrame(using);
-    if ($app) $app.find(".waaavesApp__grabRow").toggle(using);
-  }
-  var grabInputs = null;
-  function syncGrabInputs() {
-    layoutGrabFrame();
+    [1, 2].forEach(function (n) {
+      var using = usesGrab(n);
+      if ($frames[n] || using) showGrabFrame(n, using);
+      if ($app) $app.find('.waaavesApp__grabRow[data-ch="' + n + '"]').toggle(using);
+    });
+    if ($app) $app.find(".waaavesApp__grabNote").toggle(usesGrab(1) || usesGrab(2));
   }
 
   // ---------------------------------------------------------------------
@@ -1528,40 +1545,49 @@
       m.appendChild(sourceSelect(n));
       r.appendChild(m);
       inp.appendChild(r);
+      // this channel's own grab frame size, shown while the channel uses a page or screen grab
+      var grabRow = el("div", "waaavesApp__grabRow");
+      grabRow.setAttribute("data-ch", n);
+      grabRow.style.display = "none";
+      grabRow.appendChild(el("div", "wp__sub", "Channel " + n + " grab frame"));
+      var gl = el("label", "wp__sub", "width");
+      var gw = el("input");
+      gw.type = "number";
+      gw.min = 60;
+      gl.appendChild(gw);
+      var gl2 = el("label", "wp__sub", "height");
+      var gh = el("input");
+      gh.type = "number";
+      gh.min = 60;
+      gl2.appendChild(gh);
+      var g43 = el("button", "waaavesApp__btn", "4:3");
+      g43.type = "button";
+      g43.addEventListener("click", function () {
+        var grab = grabs[n];
+        grab.h = Math.round((grab.w * 3) / 4);
+        buildGrabFrame(n);
+        $frames[n].data("clamp")();
+        layoutGrabFrame(n);
+      });
+      function fromInputs() {
+        var grab = grabs[n];
+        grab.w = parseFloat(gw.value) || grab.w;
+        grab.h = parseFloat(gh.value) || grab.h;
+        buildGrabFrame(n);
+        $frames[n].data("clamp")();
+        layoutGrabFrame(n);
+      }
+      gw.addEventListener("change", fromInputs);
+      gh.addEventListener("change", fromInputs);
+      grabRow.appendChild(gl);
+      grabRow.appendChild(gl2);
+      grabRow.appendChild(g43);
+      inp.appendChild(grabRow);
+      grabInputs[n] = { w: $(gw), h: $(gh) };
     });
-    var grabRow = el("div", "waaavesApp__grabRow");
-    grabRow.style.display = "none";
-    grabRow.appendChild(el("div", "wp__note", "Grab frame: drag the dashed frame by its label and resize it from the corner handle. Whatever is inside it, including other modals dragged through it, becomes the picture. The page grab redraws playing videos, gifs and images, modal boxes and their titles without asking permission; the screen grab captures everything, text and embedded players included, but the browser asks first."));
-    var gl = el("label", "wp__sub", "width");
-    var gw = el("input");
-    gw.type = "number";
-    gw.min = 60;
-    gl.appendChild(gw);
-    var gl2 = el("label", "wp__sub", "height");
-    var gh = el("input");
-    gh.type = "number";
-    gh.min = 60;
-    gl2.appendChild(gh);
-    var g43 = el("button", "waaavesApp__btn", "4:3");
-    g43.type = "button";
-    g43.addEventListener("click", function () {
-      grab.h = Math.round((grab.w * 3) / 4);
-      $frame.data("clamp")();
-      layoutGrabFrame();
-    });
-    function fromInputs() {
-      grab.w = parseFloat(gw.value) || grab.w;
-      grab.h = parseFloat(gh.value) || grab.h;
-      $frame.data("clamp")();
-      layoutGrabFrame();
-    }
-    gw.addEventListener("change", fromInputs);
-    gh.addEventListener("change", fromInputs);
-    grabRow.appendChild(gl);
-    grabRow.appendChild(gl2);
-    grabRow.appendChild(g43);
-    inp.appendChild(grabRow);
-    grabInputs = { w: $(gw), h: $(gh) };
+    var grabNote = el("div", "wp__note waaavesApp__grabNote", "Grab frames: drag a dashed frame by its label and resize it from the corner handle. Whatever is inside it, including other modals dragged through it, becomes that channel's picture, so two channels can watch two different parts of the page. The page grab redraws playing videos, gifs and images, modal boxes and their titles without asking permission; the screen grab captures everything, text and embedded players included, but the browser asks first (once, shared by both channels).");
+    grabNote.style.display = "none";
+    inp.appendChild(grabNote);
     var hint = el(
       "div",
       "wp__note",
@@ -1652,7 +1678,8 @@
   var built = false;
   function openApp() {
     $app = $(".modalContainer--waaavesApp");
-    $host = $app.find(".waaavesApp__canvasHost");
+    $monitor = $(".modalContainer--waaavesMonitor");
+    $host = $monitor.find(".waaavesApp__canvasHost");
     $status = $app.find(".waaavesApp__status");
     if (!built) {
       buildPanel();
@@ -1660,7 +1687,10 @@
       built = true;
     }
     $(".modalContainer").css("zIndex", "0");
-    $app.fadeIn().css("zIndex", "9999");
+    $monitor.fadeIn();
+    $app.fadeIn();
+    raiseApp($app);
+    layoutMonitorBar();
     if (window.fitModalTitles) window.fitModalTitles(); // the long title shrinks to fit narrow screens
     if (G) return;
     try {
@@ -1681,6 +1711,7 @@
 
   function closeApp() {
     $app.fadeOut();
+    $monitor.fadeOut();
     for (var n = 1; n <= 2; n++) {
       var c = chan[n];
       c.token++;
@@ -1689,32 +1720,101 @@
       c.key = "none"; // c.want is kept so the same inputs come back next time
     }
     teardownGL();
-    if ($frame) $frame.hide();
+    hideGrabFrames();
   }
 
   function bindBar() {
-    $app.find(".waaavesApp__pause").on("click", function () {
+    $monitor.find(".waaavesApp__pause").on("click", function () {
       paused = !paused;
       $(this).text(paused ? "Play" : "Pause");
     });
-    $app.find(".waaavesApp__clear").on("click", clearHistory);
-    $app.find(".waaavesApp__snap").on("click", function () { snapshotNext = true; });
-    $app.find(".waaavesApp__reset").on("click", function () {
+    $monitor.find(".waaavesApp__clear").on("click", clearHistory);
+    $monitor.find(".waaavesApp__snap").on("click", function () { snapshotNext = true; });
+    $monitor.find(".waaavesApp__reset").on("click", function () {
       resetAll();
       refreshUI();
       clearHistory();
     });
-    $app.find(".waaavesApp__full").on("click", function () {
+    $monitor.find(".waaavesApp__full").on("click", function () {
       if (G && G.canvas.requestFullscreen) G.canvas.requestFullscreen();
     });
-    attachClose($app.find(".aquaButton--waaavesApp"), closeApp);
-    $app.draggable({ handle: ".modalHeader" });
-    $app.on("click", function () { raise($app); });
+    var $both = $app.add($monitor);
+    barItems = $monitor.find(".waaavesApp__bar").children().toArray();
+    if (window.ResizeObserver) new ResizeObserver(layoutMonitorBar).observe($monitor[0]);
+    attachClose($both.find(".aquaButton--waaavesApp"), closeApp); // either X closes the whole app
+    // both windows drag by their header and resize from any edge or corner
+    $both.draggable({ handle: ".modalHeader" });
+    $both.each(function () {
+      var $w = $(this);
+      var small = window.innerWidth <= 800;
+      $w.resizable({
+        handles: "n, e, s, w, ne, nw, se, sw",
+        minWidth: $w.is($monitor) ? 160 : small ? 200 : 260,
+        minHeight: 140,
+        resize: function () {
+          if (window.fitModalTitles) window.fitModalTitles();
+          layoutMonitorBar();
+        }
+      });
+      $w.on("click", function () { raiseApp($w); });
+    });
     var colors = window.galleryColors;
     if (colors) {
-      $app.css("box-shadow", "0px 0px 32px " + colors.c2);
-      $app.find(".aquaButton--waaavesApp").css("background", colors.c2);
+      $both.css("box-shadow", "0px 0px 32px " + colors.c2);
+      $both.find(".aquaButton--waaavesApp").css("background", colors.c2);
+      $both.find(".ui-resizable-handle").css("--grip", colors.c2);
     }
+  }
+
+  // Monitor buttons live in the monitor's header. As the monitor narrows, the ones that no longer fit
+  // move to a row along the bottom instead of wrapping, and once that starts, the buttons and text
+  // shrink in step with the window (via --bs, down to half size).
+  var barItems = [];
+  var BAR_GAP = 6;
+  function layoutMonitorBar() {
+    var m = $monitor && $monitor[0];
+    if (!m || !barItems.length || !m.offsetWidth) return;
+    var bar = m.querySelector(".waaavesApp__bar");
+    var foot = m.querySelector(".waaavesApp__barBottom");
+    var cs = window.getComputedStyle(bar);
+    var avail = bar.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    var chrome = m.clientWidth - avail;
+    function fill() {
+      barItems.forEach(function (it) { bar.appendChild(it); });
+    }
+    function widths() {
+      return barItems.map(function (it) { return it.offsetWidth; });
+    }
+    function sum(w, gap) {
+      return w.reduce(function (a, b) { return a + b; }, 0) + gap * (w.length - 1);
+    }
+    // natural size: everything in the header at full scale; this sets the breakpoint
+    m.style.setProperty("--bs", "1");
+    fill();
+    var breakpoint = sum(widths(), BAR_GAP) + chrome;
+    var scale = Math.max(0.5, Math.min(1, m.clientWidth / breakpoint));
+    m.style.setProperty("--bs", String(scale));
+    // place what fits in the header, the rest along the bottom
+    var w = widths();
+    var gap = BAR_GAP * scale;
+    var used = 0;
+    var keep = 0;
+    for (var i = 0; i < w.length; i++) {
+      var next = used + w[i] + (i ? gap : 0);
+      if (next > avail) break;
+      used = next;
+      keep = i + 1;
+    }
+    for (var j = keep; j < barItems.length; j++) foot.appendChild(barItems[j]);
+    foot.style.display = keep < barItems.length ? "flex" : "none";
+  }
+  $(window).on("resize orientationchange", layoutMonitorBar);
+
+  // the two windows stay in front of the page's other modals; the one clicked is on top
+  function raiseApp($el) {
+    $(".modalContainer").css("zIndex", "0");
+    $app.add($monitor).css("zIndex", "9998");
+    $el.css("zIndex", "9999");
   }
 
   $(document).ready(function () {

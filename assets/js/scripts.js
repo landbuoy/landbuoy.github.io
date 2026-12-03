@@ -1,8 +1,9 @@
 $(document).ready(function () {
 
   // Draggable modals (the color data and CV modals can only be dragged by their headers,
-  // so their text can be selected and their content scrolled)
-  $(".modalContainer").not(".modalContainer--colorData, .modalContainer--resume").draggable();
+  // so their text can be selected and their content scrolled; the Video Playground windows are full of
+  // sliders, so waaaves.js makes those draggable by their headers itself)
+  $(".modalContainer").not(".modalContainer--colorData, .modalContainer--resume, .modalContainer--waaavesApp, .modalContainer--waaavesMonitor").draggable();
   $(".modalContainer--colorData, .modalContainer--resume").draggable({ handle: ".modalHeader" });
 
   // Shrink a modal title's font until it fits inside its header.
@@ -19,6 +20,7 @@ $(document).ready(function () {
     });
   }
   $(window).on("resize orientationchange", fitModalTitles);
+  window.fitModalTitles = fitModalTitles; // waaaves.js refits the app's long title when it opens
   // Lift up the last clicked modal on vertical stack
   $(".modalContainer").click(function () {
     $(".modalContainer")
@@ -208,6 +210,7 @@ $(document).ready(function () {
     $(".mainContainer").css("background-color", c1);
     // Logo text takes the inverse of the page's random color so it always contrasts
     $(".logoContainer").css("color", c2);
+    window.galleryColors = { c1: c1, c2: c2 }; // lets videoLibrary.js and waaaves.js match the page colors
     // Modal header text (titles and the mobile drag hint) uses the inverted color too
     $(".modalHeader").css("color", c2);
 
@@ -218,6 +221,9 @@ $(document).ready(function () {
       var nav = document.querySelector(".nav");
       if (!bar || !nav) return;
       nav.style.top = Math.ceil(bar.getBoundingClientRect().bottom + 10) + "px";
+      // the video library (the green box of icons) sits just below the nav
+      var container = document.querySelector(".landbuoyContainers");
+      if (container) container.style.top = Math.ceil(nav.getBoundingClientRect().bottom + 10) + "px";
     }
     positionNav();
     $(window).on("load resize orientationchange", positionNav);
@@ -256,7 +262,7 @@ $(document).ready(function () {
     let dragStarted = false;
     
     // Enhanced mobile dragging with hold-to-drag
-    $(".modalContainer").on('touchstart', function(e) {
+    $(".modalContainer").not(".modalContainer--waaavesApp, .modalContainer--waaavesMonitor").on('touchstart', function(e) {
         const element = this;
         const $element = $(element);
         
@@ -279,7 +285,7 @@ $(document).ready(function () {
         }, 400); // 400ms hold
     });
     
-    $(".modalContainer").on('touchmove', function(e) {
+    $(".modalContainer").not(".modalContainer--waaavesApp, .modalContainer--waaavesMonitor").on('touchmove', function(e) {
         const touchCount = e.originalEvent.touches.length;
         
         // Only allow dragging if holding to drag or if already dragging
@@ -292,7 +298,7 @@ $(document).ready(function () {
         }
     });
     
-    $(".modalContainer").on('touchend touchcancel', function() {
+    $(".modalContainer").not(".modalContainer--waaavesApp, .modalContainer--waaavesMonitor").on('touchend touchcancel', function() {
         const $element = $(this);
         
         // Clear hold timer
@@ -309,7 +315,7 @@ $(document).ready(function () {
     });
     
     // Prevent text selection during drag on mobile
-    $(".modalContainer").on('selectstart', function(e) {
+    $(".modalContainer").not(".modalContainer--waaavesApp, .modalContainer--waaavesMonitor").on('selectstart', function(e) {
         e.preventDefault();
     });
     
