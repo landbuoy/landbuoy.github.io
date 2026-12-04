@@ -496,6 +496,8 @@
 
   function allocTargets() {
     var gl = G.gl;
+    stopRecording(); // a video file can't change size part way, so a new frame size ends (and saves) the recording
+    stopAllClips();
     var sz = frameSize();
     freeTargets();
     G.w = sz[0];
@@ -747,12 +749,7 @@
     if (snapshotNext) {
       snapshotNext = false;
       G.canvas.toBlob(function (blob) {
-        if (!blob) return;
-        var a = document.createElement("a");
-        a.href = URL.createObjectURL(blob);
-        a.download = "happy-triangle-" + Date.now() + ".png";
-        a.click();
-        setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+        if (blob) saveBlob(blob, "happy-triangle-" + Date.now() + ".png");
       });
     }
     if (paused) return;
@@ -782,8 +779,173 @@
     });
   }
 
+  // ---- saving and recording ----
+  // Both go to the browser's downloads folder.
+  function saveBlob(blob, name) {
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () {
+      URL.revokeObjectURL(a.href);
+      a.remove();
+    }, 10000);
+  }
+
+  // The output canvas is recorded as it is drawn (no sound: the output has none). MP4 where the browser can
+  // write it (most phones, recent Chrome), WebM otherwise.
+  var rec = null; // { mr, stream, chunks, mime, t0, timer, stopping }
+  function recordMime() {
+    if (!window.MediaRecorder || !MediaRecorder.isTypeSupported) return "";
+    var list = ["video/mp4;codecs=avc1.42E01E", "video/mp4", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
+    for (var i = 0; i < list.length; i++) if (MediaRecorder.isTypeSupported(list[i])) return list[i];
+    return "";
+  }
+
+  function updateRecButton(relayout) {
+    var $b = $monitor ? $monitor.find(".waaavesApp__rec") : $();
+    if (!$b.length) return;
+    if (rec) {
+      var s = Math.floor((Date.now() - rec.t0) / 1000);
+      $b.text("Stop " + Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2)).addClass("is-recording");
+    } else {
+      $b.text("Record").removeClass("is-recording");
+    }
+    if (relayout) layoutMonitorBar(); // the button's width changed (desktop monitor header)
+  }
+
+  // A MediaRecorder on the output canvas, or null (with a message in the status line) if the browser can't.
+  function openRecorder(bitsPerSecond) {
+    if (!G) return null;
+    if (!window.MediaRecorder || !G.canvas.captureStream) {
+      setStatus("This browser can't record video from a page.");
+      return null;
+    }
+    var mime = recordMime();
+    var stream = G.canvas.captureStream(FPS);
+    var opts = { videoBitsPerSecond: bitsPerSecond };
+    if (mime) opts.mimeType = mime;
+    var mr = null;
+    try {
+      mr = new MediaRecorder(stream, opts);
+    } catch (e) {
+      try {
+        mr = new MediaRecorder(stream);
+      } catch (e2) {
+        stream.getTracks().forEach(function (t) { t.stop(); });
+        setStatus("Recording could not start: " + e2.message);
+        return null;
+      }
+    }
+    return { mr: mr, stream: stream, mime: mr.mimeType || mime || "video/webm" };
+  }
+
+  // Short clips for the Loop window (waaavesLoop.js): records the output for up to `seconds`, then hands the
+  // finished video to onDone(blob, extension, secondsRecorded), or onDone(null) if nothing could be recorded.
+  var clips = [];
+  function captureClip(seconds, onTick, onDone) {
+    var o = openRecorder(3000000);
+    if (!o) {
+      onDone(null);
+      return null;
+    }
+    var chunks = [];
+    var c = { mr: o.mr, timer: 0, stopping: false, t0: Date.now() };
+    o.mr.ondataavailable = function (e) {
+      if (e.data && e.data.size) chunks.push(e.data);
+    };
+    o.mr.onerror = function () { stopClip(c); };
+    o.mr.onstop = function () {
+      o.stream.getTracks().forEach(function (t) { t.stop(); });
+      clearInterval(c.timer);
+      var i = clips.indexOf(c);
+      if (i >= 0) clips.splice(i, 1);
+      var type = o.mime.split(";")[0];
+      onDone(chunks.length ? new Blob(chunks, { type: type }) : null, type.indexOf("mp4") >= 0 ? "mp4" : "webm", (Date.now() - c.t0) / 1000);
+    };
+    o.mr.start(250);
+    c.timer = setInterval(function () {
+      var el = (Date.now() - c.t0) / 1000;
+      onTick(el);
+      if (el >= seconds) stopClip(c);
+    }, 100);
+    clips.push(c);
+    return { stop: function () { stopClip(c); } };
+  }
+  function stopClip(c) {
+    if (c.stopping) return;
+    c.stopping = true;
+    try {
+      if (c.mr.state !== "inactive") c.mr.stop();
+    } catch (e) {}
+  }
+  function stopAllClips() {
+    clips.slice().forEach(stopClip);
+  }
+
+  function startRecording() {
+    if (rec) return;
+    if (!G) return;
+    if (!window.MediaRecorder || !G.canvas.captureStream) {
+      setStatus("This browser can't record video from a page.");
+      return;
+    }
+    var o = openRecorder(5000000);
+    if (!o) return;
+    var mr = o.mr;
+    var stream = o.stream;
+    var mime = o.mime;
+    var r = { mr: mr, stream: stream, chunks: [], mime: mime, t0: Date.now(), timer: 0, stopping: false };
+    rec = r;
+    mr.ondataavailable = function (e) {
+      if (e.data && e.data.size) r.chunks.push(e.data);
+    };
+    mr.onerror = function (e) {
+      setStatus("Recording failed: " + ((e.error && e.error.message) || "unknown error"));
+      stopRecording();
+    };
+    mr.onstop = function () {
+      stream.getTracks().forEach(function (t) { t.stop(); });
+      clearInterval(r.timer);
+      if (rec === r) rec = null;
+      updateRecButton(true);
+      if (!r.chunks.length) {
+        setStatus("Nothing was recorded.");
+        return;
+      }
+      var type = r.mime.split(";")[0];
+      saveBlob(new Blob(r.chunks, { type: type }), "happy-triangle-" + Date.now() + (type.indexOf("mp4") >= 0 ? ".mp4" : ".webm"));
+      setStatus("Recording saved to your downloads folder.");
+      setTimeout(function () { if (!rec) setStatus(""); }, 4000);
+    };
+    mr.start(1000);
+    r.timer = setInterval(function () { updateRecButton(false); }, 500);
+    setStatus("");
+    updateRecButton(true);
+  }
+
+  function stopRecording() {
+    if (!rec || rec.stopping) return;
+    rec.stopping = true;
+    try {
+      if (rec.mr.state !== "inactive") rec.mr.stop();
+    } catch (e) {
+      clearInterval(rec.timer);
+      rec = null;
+      updateRecButton(true);
+    }
+  }
+
+  function toggleRecording() {
+    if (rec) stopRecording();
+    else startRecording();
+  }
+
   function teardownGL() {
     if (!G) return;
+    stopRecording(); // saves what was recorded so far
+    stopAllClips();
     cancelAnimationFrame(G.raf);
     var gl = G.gl;
     for (var k in sources) {
@@ -1670,6 +1832,25 @@
     om.appendChild(os);
     orow.appendChild(om);
     inp.appendChild(orow);
+    // how long the Loop button records (waaavesLoop.js keeps the value)
+    if (window.WaaavesLoop) {
+      var lrow = el("div", "wp");
+      var lm = el("div", "wp__main");
+      lm.appendChild(el("label", "wp__label", "Loop length"));
+      var ls = el("select", "wp__select");
+      [2, 3, 5, 8, 10, 15, 20, 30].forEach(function (s) {
+        var op = el("option", "", s + " seconds");
+        op.value = String(s);
+        ls.appendChild(op);
+      });
+      ls.value = String(window.WaaavesLoop.seconds());
+      ls.addEventListener("change", function () {
+        window.WaaavesLoop.setSeconds(parseInt(ls.value, 10));
+      });
+      lm.appendChild(ls);
+      lrow.appendChild(lm);
+      inp.appendChild(lrow);
+    }
     // channel pages
     [1, 2].forEach(function (n) {
       var pg = pages["CH" + n];
@@ -1768,6 +1949,10 @@
     });
     $monitor.find(".waaavesApp__clear").on("click", clearHistory);
     $monitor.find(".waaavesApp__snap").on("click", function () { snapshotNext = true; });
+    $monitor.find(".waaavesApp__rec").on("click", toggleRecording);
+    $monitor.find(".waaavesApp__loop").on("click", function () {
+      if (window.WaaavesLoop) window.WaaavesLoop.run();
+    });
     $monitor.find(".waaavesApp__reset").on("click", function () {
       resetAll();
       refreshUI();
@@ -1776,6 +1961,19 @@
     $monitor.find(".waaavesApp__full").on("click", function () {
       if (G && G.canvas.requestFullscreen) G.canvas.requestFullscreen();
     });
+    // the control window folds down to its title bar (like the phone layout's control sheet)
+    var $min = $('<button type="button" class="waaavesApp__min" title="Minimize / restore">&#9662;</button>');
+    $app.find(".modalHeader").append($min);
+    function minimize(on) {
+      $app.toggleClass("is-minimized", on);
+      $min.html(on ? "&#9652;" : "&#9662;");
+    }
+    $min.on("click", function (e) {
+      e.stopPropagation();
+      minimize(!$app.hasClass("is-minimized"));
+    });
+    $min.on("mousedown touchstart", function (e) { e.stopPropagation(); }); // do not start a window drag
+    $app.find(".modalTitle").on("dblclick", function () { minimize(!$app.hasClass("is-minimized")); });
     var $both = $app.add($monitor);
     barItems = $monitor.find(".waaavesApp__bar").children().toArray();
     if (window.ResizeObserver) new ResizeObserver(layoutMonitorBar).observe($monitor[0]);
@@ -1888,6 +2086,10 @@
       clearHistory();
     },
     snapshot: function () { snapshotNext = true; },
+    toggleRecord: toggleRecording,
+    captureClip: captureClip,
+    layoutBar: function () { layoutMonitorBar(); },
+    status: setStatus,
     fullscreen: function () {
       if (G && G.canvas.requestFullscreen) G.canvas.requestFullscreen();
     },

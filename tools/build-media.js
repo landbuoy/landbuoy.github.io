@@ -69,7 +69,17 @@ const META = {
   "photonPlaygroundDoc.mp4": { slug: "photon-playground", title: "Photon Playground", group: "misc", icon: "assets/img/gifs/photonPlaygroundGlyph.webp" },
   "hausaufgabe upload.mp4": { slug: "hausaufgabe", title: "Hausaufgabe", group: "misc", icon: "assets/img/gifs/Hausaufgabe.webp", original: true, sound: true },
   "ballet01.mp4": { slug: "ballet-1", title: "Ballet 1", group: "misc", icon: "assets/img/gifs/ballet.webp" },
-  "ballet02.mp4": { slug: "ballet-2", title: "Ballet 2", group: "misc" }
+  "ballet02.mp4": { slug: "ballet-2", title: "Ballet 2", group: "misc" },
+  "3d shader sound world.mov": { slug: "3d-shader-sound-world", title: "3D Shader Sound World", group: "misc" },
+  "birds arrows.mov": { slug: "birds-arrows", title: "Birds Arrows", group: "misc" },
+  "capture 001.mov": { slug: "capture-001", title: "Capture 001", group: "misc" },
+  "capture 002.mov": { slug: "capture-002", title: "Capture 002", group: "misc" },
+  "capture 003.mov": { slug: "capture-003", title: "Capture 003", group: "misc" },
+  "capture 004.mov": { slug: "capture-004", title: "Capture 004", group: "misc" },
+  "open projector test.mov": { slug: "open-projector-test", title: "Open Projector Test", group: "misc" },
+  "paint shapes 002.mov": { slug: "paint-shapes-002", title: "Paint Shapes 002", group: "misc" },
+  // maxMB: a long video is cut into parts (Paint Shapes Space 1, 2, 3 ...) that are each under this size
+  "paint shapes space upload.mp4": { slug: "paint-shapes-space", title: "Paint Shapes Space", group: "misc", maxMB: 20 }
 };
 
 // Entries that are not videos: a picture modal with its own icon.
@@ -196,7 +206,7 @@ async function main() {
       return null;
     }
   });
-  const entries = results.filter(Boolean);
+  const entries = [].concat(...results.filter(Boolean));
 
   async function build(rel) {
     const meta = Object.assign(autoMeta(rel), META[rel] || {});
@@ -205,6 +215,8 @@ async function main() {
     const webFile = path.join(OUT, meta.slug + ".mp4");
     const iconFile = path.join(OUT, meta.slug + ".webp");
     let log = meta.slug + ":";
+
+    if (meta.maxMB) return buildParts(srcFile, meta, info);
 
     let src;
     let w = info.w;
@@ -241,6 +253,42 @@ async function main() {
     return { id: meta.slug, title: meta.title, group: meta.group, kind: "video", src, icon: "assets/video/" + meta.slug + ".webp", w, h, sound: !!meta.sound };
   }
 
+  // A long video: encoded once, then cut at keyframes into parts that are each under meta.maxMB.
+  // Each part is its own library entry ("<title> 1", "<title> 2", ...) with its own icon.
+  async function buildParts(srcFile, meta, info) {
+    const limit = meta.maxMB * 1048576;
+    const partFile = (i) => path.join(OUT, meta.slug + "-" + i + ".mp4");
+    const existing = [];
+    for (let i = 1; exists(partFile(i)); i++) existing.push(partFile(i));
+    if (FORCE || !existing.length || existing.some((f) => fs.statSync(f).size > limit)) {
+      existing.forEach((f) => fs.unlinkSync(f));
+      const full = path.join(OUT, meta.slug + ".full.mp4");
+      await makeWeb(srcFile, full, info, !!meta.sound);
+      const total = fs.statSync(full).size;
+      let seconds = Math.max(5, Math.floor((info.duration * limit * 0.85) / total));
+      for (;;) {
+        for (let i = 1; exists(partFile(i)); i++) fs.unlinkSync(partFile(i));
+        await run(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", "-i", full, "-c", "copy", "-f", "segment", "-segment_time", String(seconds), "-reset_timestamps", "1", "-segment_start_number", "1", "-segment_format_options", "movflags=+faststart", path.join(OUT, meta.slug + "-%d.mp4")]);
+        let biggest = 0;
+        for (let i = 1; exists(partFile(i)); i++) biggest = Math.max(biggest, fs.statSync(partFile(i)).size);
+        if (biggest <= limit || seconds <= 5) break;
+        seconds = Math.max(5, Math.floor(seconds * 0.85));
+      }
+      fs.unlinkSync(full);
+    }
+    const out = [];
+    for (let i = 1; exists(partFile(i)); i++) {
+      const file = partFile(i);
+      const slug = meta.slug + "-" + i;
+      const iconFile = path.join(OUT, slug + ".webp");
+      const pinfo = await probe(file);
+      if (FORCE || !exists(iconFile)) await makeIcon(file, iconFile, pinfo);
+      console.log(slug + ": " + (fs.statSync(file).size / 1048576).toFixed(1) + " MB, " + pinfo.duration.toFixed(0) + " s, icon " + kb(iconFile) + " KB");
+      out.push({ id: slug, title: meta.title + " " + i, group: meta.group, kind: "video", src: "assets/video/" + slug + ".mp4", icon: "assets/video/" + slug + ".webp", w: pinfo.w, h: pinfo.h, sound: false });
+    }
+    return out;
+  }
+
   for (const x of EXTRA) {
     const iconFile = path.join(OUT, x.slug + ".webp");
     const imageFile = path.join(OUT, x.slug + "-image.webp");
@@ -250,7 +298,30 @@ async function main() {
     console.log(x.slug + ": picture, icon " + kb(iconFile) + " KB");
   }
 
-  entries.sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) || (Object.values(META).findIndex((m) => m.slug === a.id) + 1 || 999) - (Object.values(META).findIndex((m) => m.slug === b.id) + 1 || 999) || a.id.localeCompare(b.id));
+  // The originals in assets/vid can be deleted once their web versions exist: an entry that is already in
+  // the manifest and whose files are still in assets/video is kept as it is when its source is gone.
+  // (To drop such a video from the library, delete its files in assets/video and its entry in manifest.js.)
+  try {
+    const old = {};
+    new Function("window", fs.readFileSync(path.join(OUT, "manifest.js"), "utf8"))(old);
+    const have = new Set(entries.map((e) => e.id));
+    for (const e of old.VIDEO_LIBRARY || []) {
+      if (have.has(e.id)) continue;
+      if (exists(path.join(ROOT, e.src)) && exists(path.join(ROOT, e.icon))) {
+        entries.push(e);
+        console.log(e.id + ": source gone, kept from the old manifest");
+      }
+    }
+  } catch (e) {
+    // no manifest yet
+  }
+
+  const metaOrder = (id) => {
+    const list = Object.values(META);
+    const i = list.findIndex((m) => m.slug === id || (m.maxMB && id.startsWith(m.slug + "-")));
+    return i + 1 || 999;
+  };
+  entries.sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) || metaOrder(a.id) - metaOrder(b.id) || a.id.localeCompare(b.id, undefined, { numeric: true }));
 
   const text =
     "// Generated by tools/build-media.js. Do not edit by hand.\n" +

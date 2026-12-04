@@ -42,6 +42,8 @@
     '<button type="button" class="waaavesApp__btn wm__pause">Pause</button>' +
     '<button type="button" class="waaavesApp__btn wm__clear">Clear</button>' +
     '<button type="button" class="waaavesApp__btn wm__snap">Snap</button>' +
+    '<button type="button" class="waaavesApp__btn waaavesApp__rec wm__rec">Record</button>' +
+    '<button type="button" class="waaavesApp__btn waaavesApp__loop wm__loop">Loop</button>' +
     '<button type="button" class="waaavesApp__btn wm__full">Full</button>' +
     '<button type="button" class="waaavesApp__btn wm__reset">Reset</button>' +
     "</div>" +
@@ -80,6 +82,10 @@
     });
     $wm.find(".wm__clear").on("click", function () { core().clearHistory(); });
     $wm.find(".wm__snap").on("click", function () { core().snapshot(); });
+    $wm.find(".wm__rec").on("click", function () { core().toggleRecord(); });
+    $wm.find(".wm__loop").on("click", function () {
+      if (window.WaaavesLoop) window.WaaavesLoop.run();
+    });
     $wm.find(".wm__full").on("click", function () { core().fullscreen(); });
     $wm.find(".wm__reset").on("click", function () { core().resetAll(); });
     $wm.find(".wm__handle").on("click", function () {

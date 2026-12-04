@@ -56,6 +56,36 @@
   background: linear-gradient(135deg, transparent 50%, var(--grip, var(--morph-start, #ff6347)) 50%);
 }
 
+/* minimize button in the control window's header, and the folded state */
+.waaavesApp__min {
+  flex: 0 0 auto;
+  min-width: 2.4rem;
+  min-height: 2.4rem;
+  margin-right: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 1.9rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.modalContainer--waaavesApp.is-minimized {
+  height: auto !important;
+  min-height: 0;
+}
+
+.modalContainer--waaavesApp.is-minimized .waaavesApp,
+.modalContainer--waaavesApp.is-minimized .ui-resizable-n,
+.modalContainer--waaavesApp.is-minimized .ui-resizable-s,
+.modalContainer--waaavesApp.is-minimized .ui-resizable-ne,
+.modalContainer--waaavesApp.is-minimized .ui-resizable-nw,
+.modalContainer--waaavesApp.is-minimized .ui-resizable-se,
+.modalContainer--waaavesApp.is-minimized .ui-resizable-sw {
+  display: none;
+}
+
 .waaavesApp {
   flex: 1 1 auto;
   min-height: 0;
@@ -141,6 +171,13 @@
   background: var(--morph-start, #000000);
   color: var(--page-bg, #ffffff);
   cursor: pointer;
+}
+
+/* while recording: a red button with the running time */
+.waaavesApp__btn.is-recording {
+  background: #d40000;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
 }
 
 .waaavesApp__btn:hover,
@@ -335,4 +372,18 @@
     width: 98%;
     height: 58vh;
   }
+}
+/* ---- loops (assets/js/waaavesLoop.js): a temporary video modal, looks like the icon video modals ---- */
+.modalContainer--loop {
+  background-color: #000000; /* (.modalContainer, later in style.css, would otherwise make it light gray) */
+}
+
+.modalContainer--loop .aquaButton {
+  position: absolute; /* over the picture's corner, not in the flow below it */
+  top: 8px;
+  left: 8px;
+  width: 1.8rem;
+  height: 1.8rem;
+  line-height: 1.8rem;
+  cursor: pointer;
 }
