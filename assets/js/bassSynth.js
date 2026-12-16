@@ -8,6 +8,7 @@ $(document).ready(function () {
   var MODULE_ID = "bass";
   var Clock = window.LandBuoyClock;
   var Bus = window.LandBuoyBus;
+  var Saves = window.LandBuoyPatternSaves;
   var STEPS_PER_BAR = 16;
   var MIN_BARS = 1;
   var MAX_BARS = 16;
@@ -99,6 +100,7 @@ $(document).ready(function () {
 
   var trackParams = defaultParams();
   var trackMute = false; // track unmuted; module mute lives on Mixer
+  var saveSlots = Saves ? Saves.load(MODULE_ID) : [];
   var bpm = (Clock && Clock.bpm) || 100;
   var swing = (Clock && Clock.swing) || 0;
   var lfoRate = 30;
@@ -430,6 +432,7 @@ $(document).ready(function () {
     html += '<label class="bs__check"><input type="checkbox" class="bs__mainClock"> Main clock</label>';
     html += '<button type="button" class="bs__btn bs__lockMode">P-Lock</button>';
     html += '<label class="bs__check"><input type="checkbox" class="bs__lockAddTrigs"> Add trigs</label>';
+    if (Saves) html += Saves.panelHtml("bs");
     html += "</div>";
 
     html += '<div class="bs__arp">';
@@ -487,6 +490,62 @@ $(document).ready(function () {
     renderGrid();
     updateEditLabels();
     syncClockUI();
+    if (Saves) Saves.syncSlotUI($root, "bs", saveSlots);
+  }
+
+  function captureBassState() {
+    return {
+      bars: bars,
+      pattern: Saves.clone(pattern),
+      locks: Saves.clone(locks),
+      trackParams: Saves.clone(trackParams),
+      trackMute: !!trackMute,
+      keySig: keySig,
+      keyboardBottom: keyboardBottom,
+      lfoRate: lfoRate,
+      arpOn: !!arpOn,
+      arpMode: arpMode,
+      arpOctaves: arpOctaves,
+      arpDiv: arpDiv,
+      arpGate: arpGate,
+      arpLatch: !!arpLatch
+    };
+  }
+
+  function applyBassState(s) {
+    if (!s || !Saves) return;
+    bars = Math.max(MIN_BARS, Math.min(MAX_BARS, s.bars | 0)) || 1;
+    pattern = Saves.clone(s.pattern);
+    locks = Saves.clone(s.locks);
+    trackParams = Saves.clone(s.trackParams);
+    trackMute = !!s.trackMute;
+    if (typeof s.keySig === "number") keySig = Math.max(-6, Math.min(6, s.keySig | 0));
+    if (typeof s.keyboardBottom === "number") {
+      keyboardBottom = Math.max(MIDI_LO, Math.min(MIDI_HI - WINDOW_SEMIS, s.keyboardBottom | 0));
+    }
+    if (typeof s.lfoRate === "number") {
+      lfoRate = Math.max(0, Math.min(100, s.lfoRate | 0));
+      $root.find(".bs__lfoRate").val(lfoRate);
+      if (lfo) lfo.frequency.setTargetAtTime(0.2 + (lfoRate / 100) * 8, ctx.currentTime, 0.05);
+    }
+    if (typeof s.arpOn === "boolean") arpOn = s.arpOn;
+    if (s.arpMode && ARP_MODES.indexOf(s.arpMode) >= 0) arpMode = s.arpMode;
+    if (typeof s.arpOctaves === "number") arpOctaves = Math.max(0, Math.min(2, s.arpOctaves | 0));
+    if (typeof s.arpDiv === "number") arpDiv = Math.max(1, Math.min(4, s.arpDiv | 0));
+    if (typeof s.arpGate === "number") arpGate = Math.max(10, Math.min(100, s.arpGate | 0));
+    if (typeof s.arpLatch === "boolean") arpLatch = s.arpLatch;
+    $root.find(".bs__arpMode").val(arpMode);
+    $root.find(".bs__arpDiv").val(arpDiv);
+    $root.find(".bs__arpDivVal").text(arpDiv);
+    $root.find(".bs__arpOct").val(arpOctaves);
+    $root.find(".bs__arpGate").val(arpGate);
+    page = 0;
+    selectedStep = -1;
+    refreshPageUI();
+    renderParams();
+    renderGrid();
+    updateEditLabels();
+    if (ensureAudio()) applyMixer(ctx.currentTime, trackParams);
   }
 
   function notesInKeyboardWindow() {
@@ -812,6 +871,26 @@ $(document).ready(function () {
     });
     return lock;
   }
+  $root.on("click", ".bs__saveStore", function () {
+    if (!Saves) return;
+    var i = parseInt($(this).attr("data-slot"), 10);
+    saveSlots[i] = captureBassState();
+    Saves.store(MODULE_ID, saveSlots);
+    Saves.syncSlotUI($root, "bs", saveSlots);
+  });
+  $root.on("click", ".bs__saveRecall", function () {
+    if (!Saves || $(this).prop("disabled")) return;
+    var i = parseInt($(this).attr("data-slot"), 10);
+    if (saveSlots[i]) applyBassState(saveSlots[i]);
+  });
+  $root.on("click", ".bs__saveClear", function () {
+    if (!Saves || $(this).prop("disabled")) return;
+    var i = parseInt($(this).attr("data-slot"), 10);
+    saveSlots[i] = null;
+    Saves.store(MODULE_ID, saveSlots);
+    Saves.syncSlotUI($root, "bs", saveSlots);
+  });
+
   $root.on("click", ".bs__random", function () {
     var n = totalSteps();
     trackParams.note = pickScaleNote();

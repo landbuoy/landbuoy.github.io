@@ -9,6 +9,7 @@ $(document).ready(function () {
   var MODULE_ID = "organ";
   var Clock = window.LandBuoyClock;
   var Bus = window.LandBuoyBus;
+  var Saves = window.LandBuoyPatternSaves;
   var STEPS_PER_BAR = 16;
   var MIN_BARS = 1;
   var MAX_BARS = 16;
@@ -125,6 +126,7 @@ $(document).ready(function () {
     voiceParams.push(defaultParams(v));
     voiceMute.push(false); // voices unmuted; module mute lives on Mixer
   }
+  var saveSlots = Saves ? Saves.load(MODULE_ID) : [];
 
   var bpm = (Clock && Clock.bpm) || 100;
   var swing = (Clock && Clock.swing) || 0;
@@ -368,6 +370,7 @@ $(document).ready(function () {
     html += '<label class="org__check" title="When checked, this module sets the shared tempo/swing for synced devices"><input type="checkbox" class="org__mainClock"> Main clock</label>';
     html += '<button type="button" class="org__btn org__lockMode" title="Tweaks write p-locks only">P-Lock</button>';
     html += '<label class="org__check"><input type="checkbox" class="org__lockAddTrigs"> Add trigs</label>';
+    if (Saves) html += Saves.panelHtml("org");
     html += "</div>";
 
     html += '<div class="org__voices">';
@@ -416,6 +419,49 @@ $(document).ready(function () {
     renderGrid();
     updateEditLabels();
     syncClockUI();
+    if (Saves) Saves.syncSlotUI($root, "org", saveSlots);
+  }
+
+  function captureOrganState() {
+    return {
+      bars: bars,
+      pattern: Saves.clone(pattern),
+      locks: Saves.clone(locks),
+      voiceParams: Saves.clone(voiceParams),
+      voiceMute: Saves.clone(voiceMute),
+      keySig: keySig,
+      keyboardBottom: keyboardBottom,
+      lfoRate: lfoRate
+    };
+  }
+
+  function applyOrganState(s) {
+    if (!s || !Saves) return;
+    bars = Math.max(MIN_BARS, Math.min(MAX_BARS, s.bars | 0)) || 1;
+    pattern = Saves.clone(s.pattern);
+    locks = Saves.clone(s.locks);
+    voiceParams = Saves.clone(s.voiceParams);
+    if (s.voiceMute && s.voiceMute.length === VOICE_COUNT) {
+      voiceMute = Saves.clone(s.voiceMute);
+    }
+    if (typeof s.keySig === "number") keySig = Math.max(-6, Math.min(6, s.keySig | 0));
+    if (typeof s.keyboardBottom === "number") {
+      keyboardBottom = Math.max(MIDI_LO, Math.min(MIDI_HI - WINDOW_SEMIS, s.keyboardBottom | 0));
+    }
+    if (typeof s.lfoRate === "number") {
+      lfoRate = Math.max(0, Math.min(100, s.lfoRate | 0));
+      $root.find(".org__lfoRate").val(lfoRate);
+      if (lfo) lfo.frequency.setTargetAtTime(0.2 + (lfoRate / 100) * 8, ctx.currentTime, 0.05);
+    }
+    page = 0;
+    selectedStep = -1;
+    refreshPageUI();
+    renderParams();
+    renderGrid();
+    updateEditLabels();
+    if (ensureAudio()) {
+      for (var i = 0; i < VOICE_COUNT; i++) applyMixerVoice(i, voiceParams[i], ctx.currentTime);
+    }
   }
 
   function notesInKeyboardWindow() {
@@ -776,6 +822,26 @@ $(document).ready(function () {
     });
     return Object.keys(lock).length ? lock : null;
   }
+  $root.on("click", ".org__saveStore", function () {
+    if (!Saves) return;
+    var i = parseInt($(this).attr("data-slot"), 10);
+    saveSlots[i] = captureOrganState();
+    Saves.store(MODULE_ID, saveSlots);
+    Saves.syncSlotUI($root, "org", saveSlots);
+  });
+  $root.on("click", ".org__saveRecall", function () {
+    if (!Saves || $(this).prop("disabled")) return;
+    var i = parseInt($(this).attr("data-slot"), 10);
+    if (saveSlots[i]) applyOrganState(saveSlots[i]);
+  });
+  $root.on("click", ".org__saveClear", function () {
+    if (!Saves || $(this).prop("disabled")) return;
+    var i = parseInt($(this).attr("data-slot"), 10);
+    saveSlots[i] = null;
+    Saves.store(MODULE_ID, saveSlots);
+    Saves.syncSlotUI($root, "org", saveSlots);
+  });
+
   $root.on("click", ".org__random", function () {
     var n = totalSteps();
     for (var i = 0; i < VOICE_COUNT; i++) {

@@ -9,6 +9,7 @@ $(document).ready(function () {
   var MODULE_ID = "drums";
   var Clock = window.LandBuoyClock;
   var Bus = window.LandBuoyBus;
+  var Saves = window.LandBuoyPatternSaves;
   var STEPS_PER_BAR = 16;
   var MIN_BARS = 1;
   var MAX_BARS = 16;
@@ -81,6 +82,7 @@ $(document).ready(function () {
   var locks = TRACKS.map(function () { return emptyLocks(MAX_BARS * STEPS_PER_BAR); });
   var trackParams = TRACKS.map(function () { return defaultParams(); });
   var trackMute = TRACKS.map(function () { return false; }); // voices unmuted; module mute lives on Mixer
+  var saveSlots = Saves ? Saves.load(MODULE_ID) : [];
 
   var bpm = (Clock && Clock.bpm) || 100;
   var swing = (Clock && Clock.swing) || 0;
@@ -385,6 +387,7 @@ $(document).ready(function () {
     html += '<button type="button" class="dm__btn dm__lockMode" title="When on, tweaking a param writes a p-lock only (not the track default). Targets the selected step, or the playhead step while playing.">P-Lock</button>';
     html += '<label class="dm__check dm__lockAddTrigsLabel" title="When checked, locking a param on an empty step also places a drum trig there. Off by default: p-locks go on steps that already have trigs, and empty steps stay empty.">';
     html += '<input type="checkbox" class="dm__lockAddTrigs"> Add trigs</label>';
+    if (Saves) html += Saves.panelHtml("dm");
     html += "</div>";
 
     html += '<div class="dm__pads">';
@@ -409,6 +412,37 @@ $(document).ready(function () {
     renderParams();
     renderGrid();
     updateEditLabels();
+    if (Saves) Saves.syncSlotUI($root, "dm", saveSlots);
+  }
+
+  function captureDrumState() {
+    return {
+      bars: bars,
+      pattern: Saves.clone(pattern),
+      locks: Saves.clone(locks),
+      trackParams: Saves.clone(trackParams),
+      trackMute: Saves.clone(trackMute)
+    };
+  }
+
+  function applyDrumState(s) {
+    if (!s || !Saves) return;
+    bars = Math.max(MIN_BARS, Math.min(MAX_BARS, s.bars | 0)) || 1;
+    pattern = Saves.clone(s.pattern);
+    locks = Saves.clone(s.locks);
+    trackParams = Saves.clone(s.trackParams);
+    if (s.trackMute && s.trackMute.length === TRACKS.length) {
+      trackMute = Saves.clone(s.trackMute);
+    }
+    page = 0;
+    selectedStep = -1;
+    refreshPageUI();
+    renderParams();
+    renderGrid();
+    updateEditLabels();
+    if (ensureAudio()) {
+      for (var i = 0; i < TRACKS.length; i++) applyMixerAt(i, trackParams[i], ctx.currentTime);
+    }
   }
 
   function paramSliderHtml(key, value) {
@@ -722,6 +756,26 @@ $(document).ready(function () {
     });
     return Object.keys(lock).length ? lock : null;
   }
+  $root.on("click", ".dm__saveStore", function () {
+    if (!Saves) return;
+    var i = parseInt($(this).attr("data-slot"), 10);
+    saveSlots[i] = captureDrumState();
+    Saves.store(MODULE_ID, saveSlots);
+    Saves.syncSlotUI($root, "dm", saveSlots);
+  });
+  $root.on("click", ".dm__saveRecall", function () {
+    if (!Saves || $(this).prop("disabled")) return;
+    var i = parseInt($(this).attr("data-slot"), 10);
+    if (saveSlots[i]) applyDrumState(saveSlots[i]);
+  });
+  $root.on("click", ".dm__saveClear", function () {
+    if (!Saves || $(this).prop("disabled")) return;
+    var i = parseInt($(this).attr("data-slot"), 10);
+    saveSlots[i] = null;
+    Saves.store(MODULE_ID, saveSlots);
+    Saves.syncSlotUI($root, "dm", saveSlots);
+  });
+
   $root.on("click", ".dm__random", function () {
     var n = totalSteps();
     for (var i = 0; i < TRACKS.length; i++) {

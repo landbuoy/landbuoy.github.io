@@ -1,4 +1,4 @@
-/* Organ modal — additive poly synth; matches drum machine / site modal language */
+/* Organ modal — additive poly synth; background matches the 42 game table */
 
 .modalContainer--organ {
   display: none;
@@ -8,8 +8,13 @@
   width: 960px;
   height: auto;
   max-height: 92vh;
-  box-shadow: 0px 0px 32px #ff6347;
-  animation: morphFromInverse 180s infinite;
+  box-shadow: 0px 0px 32px var(--morph-start, #ff6347);
+  background: rgba(0, 0, 0, 0.5);
+  background: color-mix(in srgb, var(--morph-start, #000000) 50%, transparent);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  animation: none;
+  --lime-text: lime;
 }
 
 .modalContainer--organ:hover {
@@ -19,15 +24,9 @@
 .modalContainer--organ .modalInnerContainer {
   overflow-y: auto;
   padding-top: 0.75rem;
-  color: #000000;
-  font-family: "Courier New", monospace;
 }
 
 .organ button {
-  font-family: "MingLiU", serif;
-  font-style: italic;
-  font-weight: bold;
-  color: #000000;
   background: rgba(255, 255, 255, 0.35);
   border: 1px solid lime;
   border-radius: 0;
@@ -105,7 +104,6 @@
 }
 
 .org__select select {
-  font-family: "Courier New", monospace;
   border: 1px solid lime;
   background: rgba(255, 255, 255, 0.5);
   height: 32px;
@@ -134,8 +132,6 @@
 
 .org__voiceNote {
   display: block;
-  font-family: "Courier New", monospace;
-  font-style: normal;
   font-size: 0.75rem;
   opacity: 0.75;
 }
@@ -173,8 +169,6 @@
 
 .org__keySigName {
   display: block;
-  font-family: "Courier New", monospace;
-  font-style: normal;
   font-size: 0.65rem;
   opacity: 0.8;
 }
@@ -208,13 +202,11 @@
   height: 40px;
   padding: 0 0.25rem;
   font-size: 0.7rem;
-  font-family: "Courier New", monospace;
-  font-style: normal;
 }
 
 .org__key--black {
   background: rgba(0, 0, 0, 0.35);
-  color: #ffffff;
+  color: var(--lime-text, lime);
 }
 
 .organ .org__key.is-down,
@@ -231,9 +223,6 @@
 }
 
 .org__editVoice {
-  font-family: "MingLiU", serif;
-  font-style: italic;
-  font-weight: bold;
   font-size: 1.15rem;
 }
 
@@ -281,8 +270,7 @@
 
 .org__param.is-locked .org__paramLabel::after {
   content: " ●";
-  color: #ffffff;
-  text-shadow: 0 0 4px #000000;
+  color: var(--lime-text, lime);
 }
 
 .org__fx {
@@ -327,13 +315,10 @@
 
 .organ .org__mute.is-on {
   background: #000000;
-  color: lime;
+  color: var(--lime-text, lime);
 }
 
 .org__name {
-  font-family: "MingLiU", serif;
-  font-style: italic;
-  font-weight: bold;
   font-size: 0.95rem;
   cursor: pointer;
 }
@@ -394,11 +379,6 @@
   margin: 0.8rem 0 0;
   font-size: 0.8rem;
   text-align: center;
-}
-
-.org__hint b {
-  font-family: "MingLiU", serif;
-  font-style: italic;
 }
 
 @media only screen and (max-width: 640px) {

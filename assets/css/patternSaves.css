@@ -1,0 +1,195 @@
+/* Shared audio-module type + lime text (matches 42 game table / LAND BUOY header) */
+
+.modalContainer--drumMachine,
+.modalContainer--drumMachine *,
+.modalContainer--organ,
+.modalContainer--organ *,
+.modalContainer--bassSynth,
+.modalContainer--bassSynth *,
+.modalContainer--mixer,
+.modalContainer--mixer * {
+  font-family: "MingLiU", serif;
+  font-style: italic !important;
+  font-weight: bold !important;
+}
+
+.modalContainer--drumMachine,
+.modalContainer--organ,
+.modalContainer--bassSynth,
+.modalContainer--mixer {
+  --lime-text: lime;
+  color: var(--lime-text, lime);
+}
+
+/* Beat scripts.js inline header color (inverted page color) — match 42 table titles */
+.modalContainer--drumMachine > .modalHeader,
+.modalContainer--organ > .modalHeader,
+.modalContainer--bassSynth > .modalHeader,
+.modalContainer--mixer > .modalHeader,
+.modalContainer--drumMachine > .modalHeader .modalTitle,
+.modalContainer--organ > .modalHeader .modalTitle,
+.modalContainer--bassSynth > .modalHeader .modalTitle,
+.modalContainer--mixer > .modalHeader .modalTitle {
+  color: var(--lime-text, lime) !important;
+}
+
+.modalContainer--drumMachine .modalInnerContainer,
+.modalContainer--organ .modalInnerContainer,
+.modalContainer--bassSynth .modalInnerContainer,
+.modalContainer--mixer .modalInnerContainer,
+.drumMachine,
+.organ,
+.bassSynth,
+.mixer,
+.drumMachine button,
+.organ button,
+.bassSynth button,
+.mixer button,
+.drumMachine select,
+.organ select,
+.bassSynth select,
+.mixer select,
+.drumMachine label,
+.organ label,
+.bassSynth label,
+.mixer label,
+.drumMachine input,
+.organ input,
+.bassSynth input,
+.mixer input,
+.dm__hint,
+.org__hint,
+.bs__hint,
+.mx__hint {
+  color: var(--lime-text, lime);
+}
+
+/* Filled / active controls sit on --morph-start; use page color for contrast */
+.drumMachine .dm__btn.is-on,
+.drumMachine .dm__pad.is-hit,
+.drumMachine .dm__pad:active,
+.organ .org__btn.is-on,
+.organ .org__key.is-down,
+.organ .org__key.is-active,
+.bassSynth .bs__btn.is-on,
+.bassSynth .bs__key.is-down,
+.bassSynth .bs__key.is-active,
+.mixer .mx__btn.is-on {
+  color: var(--page-bg, #ffffff);
+}
+
+/* Compact Saves dropdown in transport — closed = one control; open overlays below */
+
+.lb-saves {
+  position: relative;
+  display: inline-block;
+  vertical-align: middle;
+  margin: 0;
+  padding: 0;
+  border: none;
+  z-index: 50;
+}
+
+.lb-saves__summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+  height: 36px;
+  padding: 0 0.9rem;
+  font-size: 1.1rem;
+  text-transform: uppercase;
+}
+
+.lb-saves__summary::-webkit-details-marker {
+  display: none;
+}
+
+.lb-saves__summary::after {
+  content: "▾";
+  font-size: 0.85em;
+  opacity: 0.8;
+}
+
+.lb-saves[open] > .lb-saves__summary::after {
+  content: "▴";
+}
+
+.lb-saves__count {
+  opacity: 0.85;
+  text-transform: none;
+}
+
+.lb-saves.has-fills > .lb-saves__summary {
+  outline: 1px solid lime;
+}
+
+.lb-saves__menu {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 0.25rem);
+  z-index: 60;
+  min-width: 16rem;
+  width: max(16rem, 100%);
+  padding: 0.55rem 0.65rem 0.65rem;
+  border: 1px solid lime;
+  background: rgba(255, 255, 255, 0.97);
+  color: var(--lime-text, lime);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+  max-height: min(50vh, 22rem);
+  overflow-y: auto;
+}
+
+.lb-saves__hint {
+  margin: 0 0 0.45rem;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  opacity: 0.9;
+  text-transform: none;
+}
+
+.lb-saves__slots {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.lb-saves__slot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.4rem;
+  padding: 0.2rem 0.3rem;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+}
+
+.lb-saves__slot.is-filled {
+  border-color: lime;
+  background: rgba(0, 255, 0, 0.08);
+}
+
+.lb-saves__num {
+  min-width: 1.3em;
+  font-size: 0.9rem;
+}
+
+.lb-saves__store,
+.lb-saves__recall,
+.lb-saves__clear {
+  height: 28px;
+  padding: 0 0.55rem;
+  font-size: 0.9rem;
+}
+
+.lb-saves__clear {
+  min-width: 2em;
+  padding: 0 0.4rem;
+}
+
+.lb-saves__recall:disabled,
+.lb-saves__clear:disabled {
+  opacity: 0.35;
+  cursor: default;
+}

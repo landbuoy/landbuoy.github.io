@@ -1,4 +1,4 @@
-/* Bass synth modal — mono + arp; matches drum / organ modal language */
+/* Bass synth modal — mono + arp; background matches the 42 game table */
 
 .modalContainer--bassSynth {
   display: none;
@@ -8,8 +8,13 @@
   width: 920px;
   height: auto;
   max-height: 92vh;
-  box-shadow: 0px 0px 32px #ff6347;
-  animation: morphFromInverse 180s infinite;
+  box-shadow: 0px 0px 32px var(--morph-start, #ff6347);
+  background: rgba(0, 0, 0, 0.5);
+  background: color-mix(in srgb, var(--morph-start, #000000) 50%, transparent);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  animation: none;
+  --lime-text: lime;
 }
 
 .modalContainer--bassSynth:hover {
@@ -19,15 +24,9 @@
 .modalContainer--bassSynth .modalInnerContainer {
   overflow-y: auto;
   padding-top: 0.75rem;
-  color: #000000;
-  font-family: "Courier New", monospace;
 }
 
 .bassSynth button {
-  font-family: "MingLiU", serif;
-  font-style: italic;
-  font-weight: bold;
-  color: #000000;
   background: rgba(255, 255, 255, 0.35);
   border: 1px solid lime;
   border-radius: 0;
@@ -104,7 +103,6 @@
 }
 
 .bs__select select {
-  font-family: "Courier New", monospace;
   border: 1px solid lime;
   background: rgba(255, 255, 255, 0.5);
   height: 32px;
@@ -157,8 +155,6 @@
 
 .bs__keySigName {
   display: block;
-  font-family: "Courier New", monospace;
-  font-style: normal;
   font-size: 0.65rem;
   opacity: 0.8;
 }
@@ -192,13 +188,11 @@
   height: 40px;
   padding: 0 0.25rem;
   font-size: 0.7rem;
-  font-family: "Courier New", monospace;
-  font-style: normal;
 }
 
 .bs__key--black {
   background: rgba(0, 0, 0, 0.35);
-  color: #ffffff;
+  color: var(--lime-text, lime);
 }
 
 .bassSynth .bs__key.is-down,
@@ -215,9 +209,6 @@
 }
 
 .bs__editTrack {
-  font-family: "MingLiU", serif;
-  font-style: italic;
-  font-weight: bold;
   font-size: 1.15rem;
 }
 
@@ -256,8 +247,7 @@
 
 .bs__param.is-locked .bs__paramLabel::after {
   content: " ●";
-  color: #ffffff;
-  text-shadow: 0 0 4px #000000;
+  color: var(--lime-text, lime);
 }
 
 .bs__fx {
@@ -298,13 +288,10 @@
 
 .bassSynth .bs__mute.is-on {
   background: #000000;
-  color: lime;
+  color: var(--lime-text, lime);
 }
 
 .bs__name {
-  font-family: "MingLiU", serif;
-  font-style: italic;
-  font-weight: bold;
   font-size: 0.95rem;
 }
 
@@ -360,11 +347,6 @@
   margin: 0.8rem 0 0;
   font-size: 0.8rem;
   text-align: center;
-}
-
-.bs__hint b {
-  font-family: "MingLiU", serif;
-  font-style: italic;
 }
 
 @media only screen and (max-width: 640px) {
