@@ -64,16 +64,13 @@
   color: var(--lime-text, lime);
 }
 
-/* Filled / active controls sit on --morph-start; use page color for contrast */
+/* Filled / active controls sit on --morph-start; use page color for contrast.
+   Scale-degree keys keep their own text colors (set in organ/bass CSS). */
 .drumMachine .dm__btn.is-on,
 .drumMachine .dm__pad.is-hit,
 .drumMachine .dm__pad:active,
 .organ .org__btn.is-on,
-.organ .org__key.is-down,
-.organ .org__key.is-active,
 .bassSynth .bs__btn.is-on,
-.bassSynth .bs__key.is-down,
-.bassSynth .bs__key.is-active,
 .mixer .mx__btn.is-on {
   color: var(--page-bg, #ffffff);
 }

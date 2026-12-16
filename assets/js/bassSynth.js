@@ -56,13 +56,14 @@ $(document).ready(function () {
     attack: { min: 0, max: 100, def: 2, label: "Attack" },
     decay: { min: 0, max: 100, def: 40, label: "Decay" },
     sustain: { min: 0, max: 100, def: 25, label: "Sustain" },
+    release: { min: 0, max: 100, def: 25, label: "Release" },
     vol: { min: 0, max: 100, def: 85, label: "Vol" },
     delay: { min: 0, max: 100, def: 5, label: "Delay" },
     mute: { min: 0, max: 1, def: 0, label: "Mute" }
   };
   var TONE_KEYS = ["wave", "width", "sub", "drive", "glide"];
   var VCF_KEYS = ["cutoff", "res", "vcfMod", "vcfSrc"];
-  var VCA_KEYS = ["attack", "decay", "sustain"];
+  var VCA_KEYS = ["attack", "decay", "sustain", "release"];
   var MIX_KEYS = ["vol", "delay", "mute"];
   var ALL_KEYS = ["note"].concat(TONE_KEYS, VCF_KEYS, VCA_KEYS, MIX_KEYS);
   var LOCKABLE_KEYS = TONE_KEYS.concat(VCF_KEYS, VCA_KEYS, MIX_KEYS);
@@ -294,7 +295,7 @@ $(document).ready(function () {
     var dec = msFrom(p.decay, 30, 1200);
     var sus = Math.max(0.0001, p.sustain / 100);
     var gate = 0.2 + (p.sustain / 100) * 0.45;
-    var rel = 0.08;
+    var rel = msFrom(p.release, 20, 2500);
     var peak = 0.52;
     var baseCut = filterHz(p.cutoff);
     var glideSec = (Math.max(0, Math.min(100, p.glide)) / 100) * 0.9;
@@ -471,6 +472,7 @@ $(document).ready(function () {
     html += '<button type="button" class="bs__btn bs__tab" data-tab="vcf">VCF</button>';
     html += '<button type="button" class="bs__btn bs__tab" data-tab="vca">VCA</button>';
     html += "</div>";
+    html += '<button type="button" class="bs__btn bs__randomStepLocks" title="Randomize p-locks on the selected step (places a trig if empty)">Random step locks</button>';
     html += '<button type="button" class="bs__btn bs__clearStepLocks">Clear step locks</button>';
     html += '<button type="button" class="bs__btn bs__clearAllLocks">Clear all locks</button>';
     html += "</div>";
@@ -557,6 +559,31 @@ $(document).ready(function () {
     return out;
   }
 
+  // Scale degree 1–7 for a MIDI note in the current key (I..VII), or 0 if outside the key.
+  function scaleDegree(midi) {
+    var pcs = pitchClassesInKey(keySig);
+    var i = pcs.indexOf(((midi % 12) + 12) % 12);
+    return i < 0 ? 0 : i + 1;
+  }
+
+  // Non-diatonic “black key” relative to tonic: bII=2, bIII=3, bV=5, bVI=6, bVII=7 (else 0).
+  function chromaticAccidental(midi) {
+    var iv = ((((midi % 12) + 12) % 12) - tonicForKeySig(keySig) + 12) % 12;
+    if (iv === 1) return 2;
+    if (iv === 3) return 3;
+    if (iv === 6) return 5;
+    if (iv === 8) return 6;
+    if (iv === 10) return 7;
+    return 0;
+  }
+
+  function stepNoteColorClass(midi) {
+    var deg = scaleDegree(midi);
+    if (deg) return " bs__step--deg" + deg;
+    var acc = chromaticAccidental(midi);
+    return acc ? " bs__step--acc" + acc : "";
+  }
+
   function currentNote() {
     if (selectedStep >= 0) return resolvedParams(selectedStep).note;
     return trackParams.note;
@@ -567,8 +594,8 @@ $(document).ready(function () {
     var active = currentNote();
     var html = "";
     notes.forEach(function (n) {
-      var sharp = [1, 3, 6, 8, 10].indexOf(((n % 12) + 12) % 12) !== -1;
-      html += '<button type="button" class="bs__key' + (sharp ? " bs__key--black" : "") + (n === active ? " is-active" : "") + '" data-midi="' + n + '">' + noteLabel(n) + "</button>";
+      var deg = scaleDegree(n);
+      html += '<button type="button" class="bs__key bs__key--deg' + deg + (n === active ? " is-active" : "") + '" data-midi="' + n + '" data-degree="' + deg + '">' + noteLabel(n) + "</button>";
     });
     if (!notes.length) html = '<span class="bs__keysEmpty">No scale tones in this range</span>';
     $root.find(".bs__keys").html(html);
@@ -664,7 +691,10 @@ $(document).ready(function () {
       var cls = "bs__step";
       if (s % 4 === 0 && s > 0) cls += " bs__step--group";
       if (Math.floor(s / 4) % 2 === 0) cls += " bs__step--alt";
-      if (pattern[abs]) cls += " is-on";
+      if (pattern[abs]) {
+        cls += " is-on";
+        cls += stepNoteColorClass(resolvedParams(abs).note);
+      }
       if (locks[abs]) cls += " has-lock";
       if (abs === selectedStep) cls += " is-selected";
       html += '<button type="button" class="' + cls + '" data-step="' + abs + '" aria-pressed="' + pattern[abs] + '"></button>';
@@ -793,6 +823,7 @@ $(document).ready(function () {
   $root.on("click", ".bs__keySigBtn", function () {
     keySig = parseInt($(this).attr("data-keysig"), 10);
     renderKeyboard();
+    renderGrid();
   });
   $root.on("input", ".bs__keyRange", function () {
     keyboardBottom = parseInt(this.value, 10);
@@ -809,6 +840,15 @@ $(document).ready(function () {
     setParam("wave", (Math.round(currentEditParams().wave) + 1) % 3, true);
   });
 
+  $root.on("click", ".bs__randomStepLocks", function () {
+    if (selectedStep < 0) return;
+    locks[selectedStep] = randomBassLock();
+    pattern[selectedStep] = true;
+    renderParams();
+    renderGrid();
+    updateEditLabels();
+    if (!playing && ensureAudio()) playStep(ctx.currentTime, selectedStep);
+  });
   $root.on("click", ".bs__clearStepLocks", function () {
     if (selectedStep < 0) return;
     locks[selectedStep] = null;

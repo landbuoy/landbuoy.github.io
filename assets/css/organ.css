@@ -202,17 +202,25 @@
   height: 40px;
   padding: 0 0.25rem;
   font-size: 0.7rem;
+  color: #000000;
+  border-color: rgba(0, 0, 0, 0.35);
 }
 
-.org__key--black {
-  background: rgba(0, 0, 0, 0.35);
-  color: var(--lime-text, lime);
-}
+/* Scale-degree colors (I–VII) for notes in the selected key */
+.organ .org__key--deg1 { background: #ff0000; color: #000000; } /* I red */
+.organ .org__key--deg2 { background: #ff9800; color: #000000; } /* II orange */
+.organ .org__key--deg3 { background: #ffeb3b; color: #000000; } /* III yellow */
+.organ .org__key--deg4 { background: #00c853; color: #000000; } /* IV green */
+.organ .org__key--deg5 { background: #00e5ff; color: #000000; } /* V cyan */
+.organ .org__key--deg6 { background: #3f51b5; color: #ffffff; } /* VI indigo */
+.organ .org__key--deg7 { background: #ff00ff; color: #000000; } /* VII magenta */
 
 .organ .org__key.is-down,
 .organ .org__key.is-active {
-  background: var(--morph-start, black);
-  color: var(--page-bg, #ffffff);
+  outline: 2px solid #ffffff;
+  outline-offset: -2px;
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.85);
+  filter: brightness(1.12);
 }
 
 .org__edit {
@@ -353,8 +361,21 @@
 }
 
 .organ .org__step.is-on {
-  background: var(--morph-start, black);
+  background: var(--morph-start, black); /* fallback */
 }
+.organ .org__step.is-on.org__step--deg1 { background: #ff0000; } /* I red */
+.organ .org__step.is-on.org__step--deg2 { background: #ff9800; } /* II orange */
+.organ .org__step.is-on.org__step--deg3 { background: #ffeb3b; } /* III yellow */
+.organ .org__step.is-on.org__step--deg4 { background: #00c853; } /* IV green */
+.organ .org__step.is-on.org__step--deg5 { background: #00e5ff; } /* V cyan */
+.organ .org__step.is-on.org__step--deg6 { background: #3f51b5; } /* VI indigo */
+.organ .org__step.is-on.org__step--deg7 { background: #ff00ff; } /* VII magenta */
+/* Out-of-key “black key” degrees */
+.organ .org__step.is-on.org__step--acc2 { background: #e34234; } /* bII vermillion */
+.organ .org__step.is-on.org__step--acc3 { background: #ffd700; } /* bIII gold */
+.organ .org__step.is-on.org__step--acc5 { background: #008080; } /* bV teal */
+.organ .org__step.is-on.org__step--acc6 { background: #2196f3; } /* bVI blue */
+.organ .org__step.is-on.org__step--acc7 { background: #9c27b0; } /* bVII purple */
 
 .organ .org__step.has-lock::after {
   content: "";

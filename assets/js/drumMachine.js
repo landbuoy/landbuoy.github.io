@@ -400,6 +400,7 @@ $(document).ready(function () {
     html += '<div class="dm__editHead">';
     html += '<span class="dm__editTrack"></span>';
     html += '<span class="dm__editStep"></span>';
+    html += '<button type="button" class="dm__btn dm__randomStepLocks" title="Randomize p-locks on the selected step (places a trig if empty)">Random step locks</button>';
     html += '<button type="button" class="dm__btn dm__clearStepLocks" title="Clear p-locks on the selected step">Clear step locks</button>';
     html += '<button type="button" class="dm__btn dm__clearTrackLocks" title="Clear all p-locks on this voice">Clear track locks</button>';
     html += "</div>";
@@ -683,6 +684,17 @@ $(document).ready(function () {
     setParam($(this).attr("data-param"), this.value, true);
   });
 
+  $root.on("click", ".dm__randomStepLocks", function () {
+    if (selectedStep < 0) return;
+    var lock = randomDrumLock();
+    if (!lock) return;
+    locks[selectedTrack][selectedStep] = lock;
+    pattern[selectedTrack][selectedStep] = true;
+    renderParams();
+    renderGrid();
+    updateEditLabels();
+    if (!playing && ensureAudio()) playVoice(selectedTrack, ctx.currentTime, selectedStep);
+  });
   $root.on("click", ".dm__clearStepLocks", function () {
     if (selectedStep < 0) return;
     locks[selectedTrack][selectedStep] = null;

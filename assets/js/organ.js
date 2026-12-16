@@ -91,13 +91,6 @@ $(document).ready(function () {
     return o;
   }
 
-  var DEFAULT_TRIGS = {
-    0: [0, 8],
-    1: [0, 8],
-    2: [0, 8],
-    3: [4, 12]
-  };
-
   // ---- state ----
   var bars = 1;
   var page = 0;
@@ -114,14 +107,13 @@ $(document).ready(function () {
     return r;
   }
 
+  // Start empty: no trigs, no p-locks
   var pattern = [];
   var locks = [];
   var voiceParams = [];
   var voiceMute = [];
   for (var v = 0; v < VOICE_COUNT; v++) {
-    var row = emptyBoolRow(MAX_BARS * STEPS_PER_BAR);
-    (DEFAULT_TRIGS[v] || []).forEach(function (s) { row[s] = true; });
-    pattern.push(row);
+    pattern.push(emptyBoolRow(MAX_BARS * STEPS_PER_BAR));
     locks.push(emptyLockRow(MAX_BARS * STEPS_PER_BAR));
     voiceParams.push(defaultParams(v));
     voiceMute.push(false); // voices unmuted; module mute lives on Mixer
@@ -147,6 +139,8 @@ $(document).ready(function () {
   var lfo = null, lfoGain = null;
   var clickBuffer = null;
   var channels = null; // per voice: preDrive, shaper, filter, vca, vol, delaySend, voiceLfo
+  // Per-voice mono note state — re-triggers choke the previous note so melodies can change pitch
+  var activeNotes = [null, null, null, null];
 
   function makeDriveCurve() {
     // Fixed soft-clip curve; Drive knob changes pre-gain into this shaper.
@@ -283,18 +277,39 @@ $(document).ready(function () {
     }
   }
 
-  // Additive organ → waveshaper → VCF → VCA
+  // Additive organ → waveshaper → VCF → VCA (mono per voice — choke on re-trigger)
+  function chokeVoice(voice, when) {
+    var prev = activeNotes[voice];
+    if (!prev) return;
+    try {
+      if (prev.mix) {
+        prev.mix.gain.cancelScheduledValues(when);
+        prev.mix.gain.setValueAtTime(Math.max(0.0001, prev.mix.gain.value), when);
+        prev.mix.gain.exponentialRampToValueAtTime(0.0001, when + 0.012);
+      }
+      if (prev.oscs) {
+        for (var i = 0; i < prev.oscs.length; i++) {
+          try { prev.oscs[i].stop(when + 0.025); } catch (e1) { /* already stopped */ }
+        }
+      }
+    } catch (e) { /* already stopped */ }
+    activeNotes[voice] = null;
+  }
+
   function triggerOrganNote(voice, midi, when, p) {
     if (!channels || voiceMute[voice] || p.mute >= 0.5) return;
     var ch = channels[voice];
     var atk = msFrom(p.attack, 5, 800);
     var dec = msFrom(p.decay, 40, 1600);
     var sus = Math.max(0.0001, p.sustain / 100);
-    var gate = 0.35 + (p.sustain / 100) * 0.55; // how long sustain holds before release
+    // Gate tracks step length so notes fit the grid (was a fixed 0.35–0.9s hang)
+    var stepDur = (Clock && Clock.stepDur) ? Clock.stepDur() : 0.25;
+    var gate = Math.max(0.03, stepDur * (0.35 + (p.sustain / 100) * 0.55));
     var rel = msFrom(p.release, 20, 2500);
     var peak = 0.48;
 
     applyMixerVoice(voice, p, when);
+    chokeVoice(voice, when);
 
     var baseCut = filterHz(p.cutoff);
     if (p.vcfSrc >= 0.5) {
@@ -306,7 +321,7 @@ $(document).ready(function () {
       ch.filter.frequency.exponentialRampToValueAtTime(Math.max(80, baseCut), when + atk + dec);
     }
 
-    // VCA ADSR (sustain held briefly, then release)
+    // VCA ADSR (sustain held for ~one step, then release)
     var g = ch.vca;
     g.gain.cancelScheduledValues(when);
     g.gain.setValueAtTime(0.0001, when);
@@ -315,9 +330,15 @@ $(document).ready(function () {
     g.gain.setValueAtTime(peak * sus, when + atk + dec + gate);
     g.gain.exponentialRampToValueAtTime(0.0001, when + atk + dec + gate + rel);
 
+    // Per-note mix so choke can silence previous partials without killing the new note
+    var mix = ctx.createGain();
+    mix.gain.value = 1;
+    mix.connect(ch.preDrive);
+
     var fundamental = midiToHz(midi);
     var end = when + atk + dec + gate + rel + 0.05;
     var partialScale = 0.22; // per-drawbar amp before waveshaper
+    var oscs = [];
     for (var h = 0; h < PARTIALS.length; h++) {
       var db = Math.max(0, Math.min(100, p[DRAWBAR_KEYS[h]])) / 100;
       if (db < 0.01) continue;
@@ -327,9 +348,10 @@ $(document).ready(function () {
       var hg = ctx.createGain();
       hg.gain.value = db * partialScale;
       o.connect(hg);
-      hg.connect(ch.preDrive);
+      hg.connect(mix);
       o.start(when);
       o.stop(end);
+      oscs.push(o);
     }
 
     // Key click into the same pre-drive / shaper path
@@ -341,10 +363,13 @@ $(document).ready(function () {
       cg.gain.setValueAtTime(clickAmt * 0.45, when);
       cg.gain.exponentialRampToValueAtTime(0.0001, when + 0.028);
       src.connect(cg);
-      cg.connect(ch.preDrive);
+      cg.connect(mix);
       src.start(when);
       src.stop(when + 0.05);
+      oscs.push(src);
     }
+
+    activeNotes[voice] = { mix: mix, oscs: oscs };
   }
 
   function playVoice(voice, when, step) {
@@ -400,6 +425,7 @@ $(document).ready(function () {
     html += '<button type="button" class="org__btn org__tab" data-tab="vcf">VCF</button>';
     html += '<button type="button" class="org__btn org__tab" data-tab="vca">VCA</button>';
     html += "</div>";
+    html += '<button type="button" class="org__btn org__randomStepLocks" title="Randomize p-locks on the selected step (places a trig if empty)">Random step locks</button>';
     html += '<button type="button" class="org__btn org__clearStepLocks">Clear step locks</button>';
     html += '<button type="button" class="org__btn org__clearVoiceLocks">Clear voice locks</button>';
     html += "</div>";
@@ -474,6 +500,31 @@ $(document).ready(function () {
     return out;
   }
 
+  // Scale degree 1–7 for a MIDI note in the current key (I..VII), or 0 if outside the key.
+  function scaleDegree(midi) {
+    var pcs = pitchClassesInKey(keySig);
+    var i = pcs.indexOf(((midi % 12) + 12) % 12);
+    return i < 0 ? 0 : i + 1;
+  }
+
+  // Non-diatonic “black key” relative to tonic: bII=2, bIII=3, bV=5, bVI=6, bVII=7 (else 0).
+  function chromaticAccidental(midi) {
+    var iv = ((((midi % 12) + 12) % 12) - tonicForKeySig(keySig) + 12) % 12;
+    if (iv === 1) return 2;
+    if (iv === 3) return 3;
+    if (iv === 6) return 5;
+    if (iv === 8) return 6;
+    if (iv === 10) return 7;
+    return 0;
+  }
+
+  function stepNoteColorClass(midi) {
+    var deg = scaleDegree(midi);
+    if (deg) return " org__step--deg" + deg;
+    var acc = chromaticAccidental(midi);
+    return acc ? " org__step--acc" + acc : "";
+  }
+
   function currentNoteForHighlight() {
     if (selectedStep >= 0) return resolvedParams(selectedVoice, selectedStep).note;
     return voiceParams[selectedVoice].note;
@@ -484,8 +535,8 @@ $(document).ready(function () {
     var active = currentNoteForHighlight();
     var html = "";
     notes.forEach(function (n) {
-      var sharp = [1, 3, 6, 8, 10].indexOf(((n % 12) + 12) % 12) !== -1;
-      html += '<button type="button" class="org__key' + (sharp ? " org__key--black" : "") + (n === active ? " is-active" : "") + '" data-midi="' + n + '">' + noteLabel(n) + "</button>";
+      var deg = scaleDegree(n);
+      html += '<button type="button" class="org__key org__key--deg' + deg + (n === active ? " is-active" : "") + '" data-midi="' + n + '" data-degree="' + deg + '">' + noteLabel(n) + "</button>";
     });
     if (!notes.length) html = '<span class="org__keysEmpty">No scale tones in this range</span>';
     $root.find(".org__keys").html(html);
@@ -575,7 +626,10 @@ $(document).ready(function () {
     var cls = "org__step";
     if (onPageIndex % 4 === 0 && onPageIndex > 0) cls += " org__step--group";
     if (Math.floor(onPageIndex / 4) % 2 === 0) cls += " org__step--alt";
-    if (pattern[voice][absStep]) cls += " is-on";
+    if (pattern[voice][absStep]) {
+      cls += " is-on";
+      cls += stepNoteColorClass(resolvedParams(voice, absStep).note);
+    }
     if (locks[voice][absStep]) cls += " has-lock";
     if (absStep === selectedStep && voice === selectedVoice) cls += " is-selected";
     return cls;
@@ -726,6 +780,7 @@ $(document).ready(function () {
   $root.on("click", ".org__keySigBtn", function () {
     keySig = parseInt($(this).attr("data-keysig"), 10);
     renderKeyboard();
+    renderGrid();
   });
   $root.on("input", ".org__keyRange", function () {
     keyboardBottom = parseInt(this.value, 10);
@@ -742,6 +797,17 @@ $(document).ready(function () {
     setParam("vcfSrc", cur >= 0.5 ? 0 : 1, true);
   });
 
+  $root.on("click", ".org__randomStepLocks", function () {
+    if (selectedStep < 0) return;
+    var lock = randomOrganLock(true);
+    if (!lock) return;
+    locks[selectedVoice][selectedStep] = lock;
+    pattern[selectedVoice][selectedStep] = true;
+    renderParams();
+    renderGrid();
+    updateEditLabels();
+    if (!playing && ensureAudio()) playVoice(selectedVoice, ctx.currentTime, selectedStep);
+  });
   $root.on("click", ".org__clearStepLocks", function () {
     if (selectedStep < 0) return;
     locks[selectedVoice][selectedStep] = null;
