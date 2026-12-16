@@ -28,6 +28,7 @@
   <link rel="stylesheet" type="text/css" href="assets/css/drumMachine.css" />
   <link rel="stylesheet" type="text/css" href="assets/css/organ.css" />
   <link rel="stylesheet" type="text/css" href="assets/css/bassSynth.css" />
+  <link rel="stylesheet" type="text/css" href="assets/css/mixer.css" />
   
   <!-- Favicon -->
   <link
@@ -62,25 +63,58 @@
           LAND BUOY
         </div>
       </div>
-      <!-- right of the logo: Video Playground, Drums, Organ, Bass -->
+      <!-- right of the logo: Video Playground, Mixer (Drums / Bass / Organ are icons in .nav) -->
       <div class="titleBar__right">
         <div class="button button--waaavesApp">
           Video Playground
         </div>
-        <div class="button button--drumMachine" role="button" tabindex="0">
-          Drums
-        </div>
-        <div class="button button--organ" role="button" tabindex="0">
-          Organ
-        </div>
-        <div class="button button--bassSynth" role="button" tabindex="0">
-          Bass
+        <div class="button button--mixer" role="button" tabindex="0">
+          Audio Mixer
         </div>
       </div>
     </div>
     
     <!-- Navigation -->
     <nav class="nav">
+      <div
+        class="button--drumMachine"
+        role="button"
+        tabindex="0"
+        title="Drums"
+        aria-label="Drums"
+      >
+        <img
+          class="button--drumMachine__icon"
+          src="assets/img/hr16.png"
+          alt="Drums"
+        />
+      </div>
+      <div
+        class="button--bassSynth"
+        role="button"
+        tabindex="0"
+        title="Bass"
+        aria-label="Bass"
+      >
+        <img
+          class="button--bassSynth__icon"
+          src="assets/img/knobs.jpg"
+          alt="Bass"
+        />
+      </div>
+      <div
+        class="button--organ"
+        role="button"
+        tabindex="0"
+        title="Organ"
+        aria-label="Organ"
+      >
+        <img
+          class="button--organ__icon"
+          src="assets/img/organ.png"
+          alt="Organ"
+        />
+      </div>
       <div
         class="button--fortytwo"
         role="button"
@@ -454,6 +488,15 @@
       <div class="modalInnerContainer bassSynth"></div>
     </div>
 
+    <!-- Mixer: shared module levels, delay bus, audio record (assets/js/mixer.js) -->
+    <div class="modalContainer modalContainer--mixer">
+      <header class="modalHeader">
+        <div class="aquaButton aquaButton--mixer">X</div>
+        <h2 class="modalTitle">Mixer</h2>
+      </header>
+      <div class="modalInnerContainer mixer"></div>
+    </div>
+
     <!-- Happy Triangle Video Playground app (WebGL2), built by assets/js/waaaves.js the first time it is opened.
          Two separate, draggable and resizable windows: the output monitor and the control window. -->
     <div class="modalContainer modalContainer--waaavesMonitor">
@@ -463,7 +506,7 @@
           <button type="button" class="waaavesApp__btn waaavesApp__pause">Pause</button>
           <button type="button" class="waaavesApp__btn waaavesApp__clear">Clear feedback</button>
           <button type="button" class="waaavesApp__btn waaavesApp__snap">Snapshot</button>
-          <button type="button" class="waaavesApp__btn waaavesApp__rec" title="Record the output to a video file">Record</button>
+          <button type="button" class="waaavesApp__btn waaavesApp__rec" title="Record the output to a video file (includes module audio when the shared clock is running)">Record</button>
           <button type="button" class="waaavesApp__btn waaavesApp__loop" title="Record a few seconds of the output and loop it in a temporary window (length is set on the Input page)">Loop</button>
           <button type="button" class="waaavesApp__btn waaavesApp__full">Fullscreen</button>
           <button type="button" class="waaavesApp__btn waaavesApp__reset">Reset all</button>
@@ -489,9 +532,11 @@
 
   <script type="text/javascript" src="assets/js/scripts.js"></script>
   <script type="text/javascript" src="assets/js/sharedClock.js"></script>
+  <script type="text/javascript" src="assets/js/sharedAudioBus.js"></script>
   <script type="text/javascript" src="assets/js/drumMachine.js"></script>
   <script type="text/javascript" src="assets/js/organ.js"></script>
   <script type="text/javascript" src="assets/js/bassSynth.js"></script>
+  <script type="text/javascript" src="assets/js/mixer.js"></script>
   <script type="text/javascript" src="assets/js/hausaufgabe.js"></script>
   <script type="text/javascript" src="assets/video/manifest.js"></script>
   <script type="text/javascript" src="assets/js/videoLibrary.js"></script>

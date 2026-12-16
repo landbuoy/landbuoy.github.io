@@ -7,6 +7,7 @@ $(document).ready(function () {
 
   var MODULE_ID = "bass";
   var Clock = window.LandBuoyClock;
+  var Bus = window.LandBuoyBus;
   var STEPS_PER_BAR = 16;
   var MIN_BARS = 1;
   var MAX_BARS = 16;
@@ -97,13 +98,9 @@ $(document).ready(function () {
   locks[12] = { note: 31 };
 
   var trackParams = defaultParams();
-  var trackMute = true; // start muted; unmuted when this module starts the clock
+  var trackMute = false; // track unmuted; module mute lives on Mixer
   var bpm = (Clock && Clock.bpm) || 100;
   var swing = (Clock && Clock.swing) || 0;
-  var masterVol = 0.8;
-  var moduleMute = false; // whole-module mute (independent of track M)
-  var delayTimeMs = 375;
-  var delayFeedback = 0.25;
   var lfoRate = 30;
   var selectedStep = -1;
   var paramTab = "tone";
@@ -129,7 +126,7 @@ $(document).ready(function () {
   var ctx = null, master = null;
   var preDrive = null, shaper = null, filter = null, filter2 = null;
   var vca = null, vol = null, delaySend = null, voiceLfo = null;
-  var sharedDelay = null, delayFeedbackGain = null, delayWet = null, lfo = null;
+  var lfo = null;
   var activeVoice = null; // choke previous mono note
   var lastFreq = null; // for glide / portamento
 
@@ -161,24 +158,14 @@ $(document).ready(function () {
     if (!ctx) {
       ctx = Clock.getContext();
       if (!ctx) return false;
-      master = ctx.createGain();
-      master.gain.value = moduleMute ? 0 : masterVol;
-      var comp = ctx.createDynamicsCompressor();
-      comp.threshold.value = -14;
-      comp.ratio.value = 3;
-      master.connect(comp);
-      comp.connect(ctx.destination);
+      if (Bus) Bus.ensure();
+      var busIn = Bus && Bus.getInput(MODULE_ID);
+      var busDelay = Bus && Bus.getDelayInput(MODULE_ID);
 
-      sharedDelay = ctx.createDelay(1.5);
-      sharedDelay.delayTime.value = delayTimeMs / 1000;
-      delayFeedbackGain = ctx.createGain();
-      delayFeedbackGain.gain.value = delayFeedback;
-      delayWet = ctx.createGain();
-      delayWet.gain.value = 0.8;
-      sharedDelay.connect(delayWet);
-      delayWet.connect(master);
-      sharedDelay.connect(delayFeedbackGain);
-      delayFeedbackGain.connect(sharedDelay);
+      master = ctx.createGain();
+      master.gain.value = 1;
+      if (busIn) master.connect(busIn);
+      else master.connect(ctx.destination);
 
       lfo = ctx.createOscillator();
       lfo.type = "triangle";
@@ -213,7 +200,7 @@ $(document).ready(function () {
       voiceLfo.connect(filter.frequency);
       voiceLfo.connect(filter2.frequency);
 
-      // oscs → preDrive → drive → ladder → VCA → vol
+      // oscs → preDrive → drive → ladder → VCA → vol → bus
       preDrive.connect(shaper);
       shaper.connect(filter);
       filter.connect(filter2);
@@ -221,7 +208,7 @@ $(document).ready(function () {
       vca.connect(vol);
       vol.connect(master);
       vol.connect(delaySend);
-      delaySend.connect(sharedDelay);
+      if (busDelay) delaySend.connect(busDelay);
       applyMixer(ctx.currentTime, trackParams);
     }
     if (ctx.state === "suspended") ctx.resume();
@@ -430,12 +417,10 @@ $(document).ready(function () {
     var html = "";
     html += '<div class="bs__transport">';
     html += '<button type="button" class="bs__btn bs__play">Play</button>';
-    html += '<button type="button" class="bs__btn bs__moduleMute" title="Mute this whole module" aria-pressed="false">Mute</button>';
     html += '<button type="button" class="bs__btn bs__random">Random</button>';
     html += '<button type="button" class="bs__btn bs__clear">Clear</button>';
     html += '<label class="bs__slider">Tempo <input type="range" class="bs__tempo" min="40" max="200" value="' + bpm + '"><span class="bs__tempoVal">' + bpm + "</span></label>";
     html += '<label class="bs__slider">Swing <input type="range" class="bs__swing" min="0" max="100" value="' + swing + '"></label>';
-    html += '<label class="bs__slider">Master <input type="range" class="bs__volume" min="0" max="100" value="' + Math.round(masterVol * 100) + '"></label>';
     html += '<label class="bs__slider">Bars <input type="range" class="bs__bars" min="' + MIN_BARS + '" max="' + MAX_BARS + '" value="' + bars + '"><span class="bs__barsVal">' + bars + "</span></label>";
     html += '<div class="bs__pager">';
     html += '<button type="button" class="bs__btn bs__pagePrev">◀</button>';
@@ -482,7 +467,6 @@ $(document).ready(function () {
     html += '<button type="button" class="bs__btn bs__tab is-on" data-tab="tone">Tone</button>';
     html += '<button type="button" class="bs__btn bs__tab" data-tab="vcf">VCF</button>';
     html += '<button type="button" class="bs__btn bs__tab" data-tab="vca">VCA</button>';
-    html += '<button type="button" class="bs__btn bs__tab" data-tab="mixer">Mixer</button>';
     html += "</div>";
     html += '<button type="button" class="bs__btn bs__clearStepLocks">Clear step locks</button>';
     html += '<button type="button" class="bs__btn bs__clearAllLocks">Clear all locks</button>';
@@ -490,16 +474,13 @@ $(document).ready(function () {
     html += '<div class="bs__params bs__params--tone"></div>';
     html += '<div class="bs__params bs__params--vcf" style="display:none"></div>';
     html += '<div class="bs__params bs__params--vca" style="display:none"></div>';
-    html += '<div class="bs__params bs__params--mixer" style="display:none"></div>';
     html += '<div class="bs__fx">';
-    html += '<label class="bs__slider">Delay Time <input type="range" class="bs__delayTime" min="50" max="900" value="' + delayTimeMs + '"><span class="bs__delayTimeVal">' + delayTimeMs + "ms</span></label>";
-    html += '<label class="bs__slider">Feedback <input type="range" class="bs__delayFb" min="0" max="90" value="' + Math.round(delayFeedback * 100) + '"></label>';
     html += '<label class="bs__slider">LFO Rate <input type="range" class="bs__lfoRate" min="0" max="100" value="' + lfoRate + '"></label>';
     html += "</div>";
     html += "</div>";
 
     html += '<div class="bs__gridWrap"><div class="bs__grid"></div></div>';
-    html += '<p class="bs__hint">Monophonic bass · Tone: Saw/Square/Tri, PWM <b>Width</b>, <b>Sub</b>, pre-filter <b>Drive</b>, <b>Glide</b> into a 24dB ladder · Moog-style <b>Arp</b> · <b>P-Lock</b> on tone/VCF/VCA/mixer · <b>Main clock</b> sync.</p>';
+    html += '<p class="bs__hint">Monophonic bass · Tone / VCF / VCA here · module level and delay bus in <b>Mixer</b> · track <b>M</b> on the grid · Moog-style <b>Arp</b> · <b>P-Lock</b> · <b>Main clock</b> sync.</p>';
     $root.html(html);
     renderKeyboard();
     renderParams();
@@ -569,8 +550,7 @@ $(document).ready(function () {
     $root.find(".bs__params--tone").html(TONE_KEYS.map(function (k) { return paramSliderHtml(k, p[k]); }).join(""));
     $root.find(".bs__params--vcf").html(VCF_KEYS.map(function (k) { return paramSliderHtml(k, p[k]); }).join(""));
     $root.find(".bs__params--vca").html(VCA_KEYS.map(function (k) { return paramSliderHtml(k, p[k]); }).join(""));
-    $root.find(".bs__params--mixer").html(MIX_KEYS.map(function (k) { return paramSliderHtml(k, p[k]); }).join(""));
-    ["tone", "vcf", "vca", "mixer"].forEach(function (tab) {
+    ["tone", "vcf", "vca"].forEach(function (tab) {
       $root.find(".bs__params--" + tab).toggle(paramTab === tab);
     });
     $root.find(".bs__tab").removeClass("is-on");
@@ -860,30 +840,6 @@ $(document).ready(function () {
     swing = parseInt(this.value, 10);
     if (Clock) Clock.setSwing(swing, MODULE_ID);
   });
-  function applyModuleMuteUI() {
-    $root.find(".bs__moduleMute").toggleClass("is-on", moduleMute).attr("aria-pressed", moduleMute);
-  }
-  function setMasterOutput() {
-    if (master) master.gain.value = moduleMute ? 0 : masterVol;
-  }
-  $root.on("click", ".bs__moduleMute", function () {
-    moduleMute = !moduleMute;
-    applyModuleMuteUI();
-    if (ensureAudio()) setMasterOutput();
-  });
-  $root.on("input", ".bs__volume", function () {
-    masterVol = parseInt(this.value, 10) / 100;
-    setMasterOutput();
-  });
-  $root.on("input", ".bs__delayTime", function () {
-    delayTimeMs = parseInt(this.value, 10);
-    $root.find(".bs__delayTimeVal").text(delayTimeMs + "ms");
-    if (sharedDelay) sharedDelay.delayTime.setTargetAtTime(delayTimeMs / 1000, ctx.currentTime, 0.01);
-  });
-  $root.on("input", ".bs__delayFb", function () {
-    delayFeedback = parseInt(this.value, 10) / 100;
-    if (delayFeedbackGain) delayFeedbackGain.gain.setTargetAtTime(delayFeedback, ctx.currentTime, 0.01);
-  });
   $root.on("input", ".bs__lfoRate", function () {
     lfoRate = parseInt(this.value, 10);
     if (lfo) lfo.frequency.setTargetAtTime(0.2 + (lfoRate / 100) * 8, ctx.currentTime, 0.05);
@@ -946,18 +902,11 @@ $(document).ready(function () {
     setPlayhead(local);
   }
 
-  function unmuteTrack() {
-    trackMute = false;
-    renderGrid();
-    if (ctx) applyMixer(ctx.currentTime, trackParams);
-  }
-
   function onTransport(t) {
     playing = !!t.playing;
     if (playing) {
       $play.text("Stop").addClass("is-on");
       ensureAudio();
-      if (t.fromId === MODULE_ID) unmuteTrack();
       applyMixer(ctx.currentTime, trackParams);
     } else {
       $play.text("Play").removeClass("is-on");

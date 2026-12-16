@@ -793,14 +793,30 @@
     }, 10000);
   }
 
-  // The output canvas is recorded as it is drawn (no sound: the output has none). MP4 where the browser can
-  // write it (most phones, recent Chrome), WebM otherwise.
-  var rec = null; // { mr, stream, chunks, mime, t0, timer, stopping }
+  // The output canvas is recorded as it is drawn. When LandBuoyClock is running, the shared mixer
+  // bus audio is muxed in; otherwise the file is video-only.
+  var rec = null; // { mr, stream, chunks, mime, t0, timer, stopping, hasAudio }
   function recordMime() {
     if (!window.MediaRecorder || !MediaRecorder.isTypeSupported) return "";
     var list = ["video/mp4;codecs=avc1.42E01E", "video/mp4", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
     for (var i = 0; i < list.length; i++) if (MediaRecorder.isTypeSupported(list[i])) return list[i];
     return "";
+  }
+
+  function attachModuleAudio(stream) {
+    var Clock = window.LandBuoyClock;
+    var Bus = window.LandBuoyBus;
+    if (!Clock || !Clock.playing || !Bus) return false;
+    try {
+      Bus.ensure();
+      var track = Bus.getStreamTrack();
+      if (!track) return false;
+      // clone so stopping the recorder stream does not kill the live mixer tap
+      stream.addTrack(track.clone());
+      return true;
+    } catch (e) {
+      return false;
+    }
   }
 
   function updateRecButton(relayout) {
@@ -815,7 +831,7 @@
     if (relayout) layoutMonitorBar(); // the button's width changed (desktop monitor header)
   }
 
-  // A MediaRecorder on the output canvas, or null (with a message in the status line) if the browser can't.
+  // A MediaRecorder on the output canvas (+ module audio if the clock is running), or null.
   function openRecorder(bitsPerSecond) {
     if (!G) return null;
     if (!window.MediaRecorder || !G.canvas.captureStream) {
@@ -824,6 +840,7 @@
     }
     var mime = recordMime();
     var stream = G.canvas.captureStream(FPS);
+    var hasAudio = attachModuleAudio(stream);
     var opts = { videoBitsPerSecond: bitsPerSecond };
     if (mime) opts.mimeType = mime;
     var mr = null;
@@ -838,7 +855,12 @@
         return null;
       }
     }
-    return { mr: mr, stream: stream, mime: mr.mimeType || mime || "video/webm" };
+    return {
+      mr: mr,
+      stream: stream,
+      mime: mr.mimeType || mime || "video/webm",
+      hasAudio: hasAudio
+    };
   }
 
   // Short clips for the Loop window (waaavesLoop.js): records the output for up to `seconds`, then hands the
@@ -921,7 +943,9 @@
     };
     mr.start(1000);
     r.timer = setInterval(function () { updateRecButton(false); }, 500);
-    setStatus("");
+    setStatus(o.hasAudio
+      ? "Recording with module audio…"
+      : "Recording video only (start the module clock to include audio).");
     updateRecButton(true);
   }
 

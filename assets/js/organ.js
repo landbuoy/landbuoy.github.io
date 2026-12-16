@@ -8,6 +8,7 @@ $(document).ready(function () {
 
   var MODULE_ID = "organ";
   var Clock = window.LandBuoyClock;
+  var Bus = window.LandBuoyBus;
   var STEPS_PER_BAR = 16;
   var MIN_BARS = 1;
   var MAX_BARS = 16;
@@ -68,6 +69,7 @@ $(document).ready(function () {
     attack: { min: 0, max: 100, def: 5, label: "Attack" },
     decay: { min: 0, max: 100, def: 35, label: "Decay" },
     sustain: { min: 0, max: 100, def: 70, label: "Sustain" },
+    release: { min: 0, max: 100, def: 25, label: "Release" },
     // Mixer
     vol: { min: 0, max: 100, def: 72, label: "Vol" },
     delay: { min: 0, max: 100, def: 10, label: "Delay" },
@@ -75,7 +77,7 @@ $(document).ready(function () {
   };
   var TONE_KEYS = DRAWBAR_KEYS.concat(["drive", "click"]); // note is chosen on the keyboard
   var VCF_KEYS = ["cutoff", "res", "vcfMod", "vcfSrc"];
-  var VCA_KEYS = ["attack", "decay", "sustain"];
+  var VCA_KEYS = ["attack", "decay", "sustain", "release"];
   var MIX_KEYS = ["vol", "delay", "mute"];
   var ALL_KEYS = ["note"].concat(TONE_KEYS, VCF_KEYS, VCA_KEYS, MIX_KEYS);
   var LOCKABLE_KEYS = TONE_KEYS.concat(VCF_KEYS, VCA_KEYS, MIX_KEYS); // random p-locks (note handled separately)
@@ -121,19 +123,15 @@ $(document).ready(function () {
     pattern.push(row);
     locks.push(emptyLockRow(MAX_BARS * STEPS_PER_BAR));
     voiceParams.push(defaultParams(v));
-    voiceMute.push(true); // start muted; unmuted when this module starts the clock
+    voiceMute.push(false); // voices unmuted; module mute lives on Mixer
   }
 
   var bpm = (Clock && Clock.bpm) || 100;
   var swing = (Clock && Clock.swing) || 0;
-  var masterVol = 0.72;
-  var moduleMute = false; // whole-module mute (independent of per-voice M)
-  var delayTimeMs = 375;
-  var delayFeedback = 0.3;
   var lfoRate = 40; // 0–100 → Hz
   var selectedVoice = 0;
   var selectedStep = -1;
-  var paramTab = "tone"; // tone | vcf | vca | mixer
+  var paramTab = "tone"; // tone | vcf | vca
   var lockMode = false;
   var lockAddTrigs = false;
   var isMainClock = false; // claimed by whichever module first starts transport
@@ -144,7 +142,6 @@ $(document).ready(function () {
 
   // ---- audio ----
   var ctx = null, master = null;
-  var sharedDelay = null, delayFeedbackGain = null, delayWet = null;
   var lfo = null, lfoGain = null;
   var clickBuffer = null;
   var channels = null; // per voice: preDrive, shaper, filter, vca, vol, delaySend, voiceLfo
@@ -166,28 +163,14 @@ $(document).ready(function () {
     if (!ctx) {
       ctx = Clock.getContext();
       if (!ctx) return false;
+      if (Bus) Bus.ensure();
+      var busIn = Bus && Bus.getInput(MODULE_ID);
+      var busDelay = Bus && Bus.getDelayInput(MODULE_ID);
 
       master = ctx.createGain();
-      master.gain.value = moduleMute ? 0 : masterVol;
-      var comp = ctx.createDynamicsCompressor();
-      comp.threshold.value = -12;
-      comp.knee.value = 12;
-      comp.ratio.value = 2.2;
-      comp.attack.value = 0.004;
-      comp.release.value = 0.2;
-      master.connect(comp);
-      comp.connect(ctx.destination);
-
-      sharedDelay = ctx.createDelay(1.5);
-      sharedDelay.delayTime.value = delayTimeMs / 1000;
-      delayFeedbackGain = ctx.createGain();
-      delayFeedbackGain.gain.value = delayFeedback;
-      delayWet = ctx.createGain();
-      delayWet.gain.value = 0.85;
-      sharedDelay.connect(delayWet);
-      delayWet.connect(master);
-      sharedDelay.connect(delayFeedbackGain);
-      delayFeedbackGain.connect(sharedDelay);
+      master.gain.value = 1;
+      if (busIn) master.connect(busIn);
+      else master.connect(ctx.destination);
 
       lfo = ctx.createOscillator();
       lfo.type = "triangle";
@@ -228,14 +211,14 @@ $(document).ready(function () {
         lfo.connect(voiceLfo);
         voiceLfo.connect(filter.frequency);
 
-        // partials / click → preDrive → waveshaper → VCF → VCA → vol
+        // partials / click → preDrive → waveshaper → VCF → VCA → vol → bus
         preDrive.connect(shaper);
         shaper.connect(filter);
         filter.connect(vca);
         vca.connect(vol);
         vol.connect(master);
         vol.connect(delaySend);
-        delaySend.connect(sharedDelay);
+        if (busDelay) delaySend.connect(busDelay);
 
         channels.push({
           preDrive: preDrive,
@@ -306,7 +289,7 @@ $(document).ready(function () {
     var dec = msFrom(p.decay, 40, 1600);
     var sus = Math.max(0.0001, p.sustain / 100);
     var gate = 0.35 + (p.sustain / 100) * 0.55; // how long sustain holds before release
-    var rel = 0.14;
+    var rel = msFrom(p.release, 20, 2500);
     var peak = 0.48;
 
     applyMixerVoice(voice, p, when);
@@ -321,7 +304,7 @@ $(document).ready(function () {
       ch.filter.frequency.exponentialRampToValueAtTime(Math.max(80, baseCut), when + atk + dec);
     }
 
-    // VCA ADS (sustain held briefly, then release)
+    // VCA ADSR (sustain held briefly, then release)
     var g = ch.vca;
     g.gain.cancelScheduledValues(when);
     g.gain.setValueAtTime(0.0001, when);
@@ -372,12 +355,10 @@ $(document).ready(function () {
     var html = "";
     html += '<div class="org__transport">';
     html += '<button type="button" class="org__btn org__play">Play</button>';
-    html += '<button type="button" class="org__btn org__moduleMute" title="Mute this whole module" aria-pressed="false">Mute</button>';
     html += '<button type="button" class="org__btn org__random">Random</button>';
     html += '<button type="button" class="org__btn org__clear">Clear</button>';
     html += '<label class="org__slider">Tempo <input type="range" class="org__tempo" min="40" max="200" value="' + bpm + '"><span class="org__tempoVal">' + bpm + "</span></label>";
     html += '<label class="org__slider">Swing <input type="range" class="org__swing" min="0" max="100" value="' + swing + '"></label>';
-    html += '<label class="org__slider">Master <input type="range" class="org__volume" min="0" max="100" value="' + Math.round(masterVol * 100) + '"></label>';
     html += '<label class="org__slider">Bars <input type="range" class="org__bars" min="' + MIN_BARS + '" max="' + MAX_BARS + '" value="' + bars + '"><span class="org__barsVal">' + bars + "</span></label>";
     html += '<div class="org__pager">';
     html += '<button type="button" class="org__btn org__pagePrev">◀</button>';
@@ -415,7 +396,6 @@ $(document).ready(function () {
     html += '<button type="button" class="org__btn org__tab is-on" data-tab="tone">Tone</button>';
     html += '<button type="button" class="org__btn org__tab" data-tab="vcf">VCF</button>';
     html += '<button type="button" class="org__btn org__tab" data-tab="vca">VCA</button>';
-    html += '<button type="button" class="org__btn org__tab" data-tab="mixer">Mixer</button>';
     html += "</div>";
     html += '<button type="button" class="org__btn org__clearStepLocks">Clear step locks</button>';
     html += '<button type="button" class="org__btn org__clearVoiceLocks">Clear voice locks</button>';
@@ -423,16 +403,13 @@ $(document).ready(function () {
     html += '<div class="org__params org__params--tone"></div>';
     html += '<div class="org__params org__params--vcf" style="display:none"></div>';
     html += '<div class="org__params org__params--vca" style="display:none"></div>';
-    html += '<div class="org__params org__params--mixer" style="display:none"></div>';
     html += '<div class="org__fx">';
-    html += '<label class="org__slider">Delay Time <input type="range" class="org__delayTime" min="50" max="900" value="' + delayTimeMs + '"><span class="org__delayTimeVal">' + delayTimeMs + "ms</span></label>";
-    html += '<label class="org__slider">Feedback <input type="range" class="org__delayFb" min="0" max="90" value="' + Math.round(delayFeedback * 100) + '"></label>';
     html += '<label class="org__slider">LFO Rate <input type="range" class="org__lfoRate" min="0" max="100" value="' + lfoRate + '"></label>';
     html += "</div>";
     html += "</div>";
 
     html += '<div class="org__gridWrap"><div class="org__grid"></div></div>';
-    html += '<p class="org__hint">Four additive organ voices · Tone tab has Hammond drawbars into a soft-clip <b>Drive</b> waveshaper, plus <b>Click</b> · select a step, then pick its note on the key-filtered keyboard · <b>P-Lock</b> works on all tone/VCF/VCA/mixer params · synced via <b>Main clock</b>.</p>';
+    html += '<p class="org__hint">Four additive organ voices · Tone / VCF / VCA here · module level and delay bus in <b>Mixer</b> · per-voice <b>M</b> on the grid · <b>P-Lock</b> · <b>Main clock</b> sync.</p>';
     $root.html(html);
     renderKeyboard();
     renderParams();
@@ -502,8 +479,7 @@ $(document).ready(function () {
     $root.find(".org__params--tone").html(TONE_KEYS.map(function (k) { return paramSliderHtml(k, p[k]); }).join(""));
     $root.find(".org__params--vcf").html(VCF_KEYS.map(function (k) { return paramSliderHtml(k, p[k]); }).join(""));
     $root.find(".org__params--vca").html(VCA_KEYS.map(function (k) { return paramSliderHtml(k, p[k]); }).join(""));
-    $root.find(".org__params--mixer").html(MIX_KEYS.map(function (k) { return paramSliderHtml(k, p[k]); }).join(""));
-    ["tone", "vcf", "vca", "mixer"].forEach(function (tab) {
+    ["tone", "vcf", "vca"].forEach(function (tab) {
       $root.find(".org__params--" + tab).toggle(paramTab === tab);
     });
     $root.find(".org__tab").removeClass("is-on");
@@ -833,30 +809,6 @@ $(document).ready(function () {
     swing = parseInt(this.value, 10);
     if (Clock) Clock.setSwing(swing, MODULE_ID);
   });
-  function applyModuleMuteUI() {
-    $root.find(".org__moduleMute").toggleClass("is-on", moduleMute).attr("aria-pressed", moduleMute);
-  }
-  function setMasterOutput() {
-    if (master) master.gain.value = moduleMute ? 0 : masterVol;
-  }
-  $root.on("click", ".org__moduleMute", function () {
-    moduleMute = !moduleMute;
-    applyModuleMuteUI();
-    if (ensureAudio()) setMasterOutput();
-  });
-  $root.on("input", ".org__volume", function () {
-    masterVol = parseInt(this.value, 10) / 100;
-    setMasterOutput();
-  });
-  $root.on("input", ".org__delayTime", function () {
-    delayTimeMs = parseInt(this.value, 10);
-    $root.find(".org__delayTimeVal").text(delayTimeMs + "ms");
-    if (sharedDelay) sharedDelay.delayTime.setTargetAtTime(delayTimeMs / 1000, ctx.currentTime, 0.01);
-  });
-  $root.on("input", ".org__delayFb", function () {
-    delayFeedback = parseInt(this.value, 10) / 100;
-    if (delayFeedbackGain) delayFeedbackGain.gain.setTargetAtTime(delayFeedback, ctx.currentTime, 0.01);
-  });
   $root.on("input", ".org__lfoRate", function () {
     lfoRate = parseInt(this.value, 10);
     if (lfo) lfo.frequency.setTargetAtTime(0.2 + (lfoRate / 100) * 8, ctx.currentTime, 0.05);
@@ -898,18 +850,11 @@ $(document).ready(function () {
     setPlayhead(local);
   }
 
-  function unmuteAllVoices() {
-    for (var i = 0; i < VOICE_COUNT; i++) voiceMute[i] = false;
-    renderGrid();
-    if (ctx) applyAllMixer(ctx.currentTime);
-  }
-
   function onTransport(t) {
     playing = !!t.playing;
     if (playing) {
       $play.text("Stop").addClass("is-on");
       ensureAudio();
-      if (t.fromId === MODULE_ID) unmuteAllVoices();
       applyAllMixer(ctx.currentTime);
     } else {
       $play.text("Play").removeClass("is-on");

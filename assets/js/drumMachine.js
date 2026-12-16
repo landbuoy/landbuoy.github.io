@@ -8,6 +8,7 @@ $(document).ready(function () {
 
   var MODULE_ID = "drums";
   var Clock = window.LandBuoyClock;
+  var Bus = window.LandBuoyBus;
   var STEPS_PER_BAR = 16;
   var MIN_BARS = 1;
   var MAX_BARS = 16;
@@ -36,8 +37,9 @@ $(document).ready(function () {
     comp: { min: 0, max: 100, def: 20, label: "Comp" },
     mute: { min: 0, max: 1, def: 0, label: "Mute" }
   };
-  var TONE_KEYS = ["pitch", "decay", "tone", "drive", "fold"];
-  var MIX_KEYS = ["vol", "filter", "delay", "comp", "mute"];
+  // Filter/Comp live on Tone (Mixer modal owns module vol/mute/delay bus)
+  var TONE_KEYS = ["pitch", "decay", "tone", "drive", "fold", "filter", "comp"];
+  var MIX_KEYS = ["vol", "delay", "mute"]; // still applied / p-lockable; no per-module Mixer tab
   var ALL_KEYS = TONE_KEYS.concat(MIX_KEYS);
 
   function defaultParams() {
@@ -78,18 +80,14 @@ $(document).ready(function () {
   // locks[track][step] = null | partial param object
   var locks = TRACKS.map(function () { return emptyLocks(MAX_BARS * STEPS_PER_BAR); });
   var trackParams = TRACKS.map(function () { return defaultParams(); });
-  var trackMute = TRACKS.map(function () { return true; }); // start muted; unmuted when this module starts the clock
+  var trackMute = TRACKS.map(function () { return false; }); // voices unmuted; module mute lives on Mixer
 
   var bpm = (Clock && Clock.bpm) || 100;
   var swing = (Clock && Clock.swing) || 0;
-  var masterVol = 0.8;
-  var moduleMute = false; // whole-module mute (independent of per-voice M)
-  var delayTimeMs = 375; // shared delay bus (~dotted 8th at 120)
-  var delayFeedback = 0.35;
   var playing = false; // mirrors LandBuoyClock.playing
   var selectedTrack = 0;
   var selectedStep = -1; // absolute step index for p-lock editing; -1 = track defaults
-  var paramTab = "tone"; // "tone" | "mixer"
+  var paramTab = "tone";
   var lockMode = false; // when on, tweaks write p-locks only (never track defaults)
   var lockAddTrigs = false; // when on, a p-lock on an empty step also places a drum trig
   var isMainClock = false; // claimed by whichever module first starts transport
@@ -97,7 +95,6 @@ $(document).ready(function () {
 
   // ---- audio ----
   var ctx = null, master = null, noiseBuf = null, lastOpenHat = null;
-  var sharedDelay = null, delayFeedbackGain = null, delayWet = null;
   var channels = null; // per-track: preDrive, shaper, filter, comp, gain, delaySend
 
   function makeDrumShapeCurve(foldAmt) {
@@ -119,35 +116,21 @@ $(document).ready(function () {
 
   function ensureAudio() {
     if (!ctx) {
-      // share the LandBuoyClock AudioContext so organ + drums stay sample-accurate
+      // share the LandBuoyClock AudioContext; output goes through LandBuoyBus
       if (Clock) ctx = Clock.getContext();
       if (!ctx) {
         var AC = window.AudioContext || window.webkitAudioContext;
         if (!AC) return false;
         ctx = new AC();
       }
-      master = ctx.createGain();
-      master.gain.value = moduleMute ? 0 : masterVol;
-      var masterComp = ctx.createDynamicsCompressor();
-      masterComp.threshold.value = -12;
-      masterComp.knee.value = 12;
-      masterComp.ratio.value = 3;
-      masterComp.attack.value = 0.003;
-      masterComp.release.value = 0.15;
-      master.connect(masterComp);
-      masterComp.connect(ctx.destination);
+      if (Bus) Bus.ensure();
+      var busIn = Bus && Bus.getInput(MODULE_ID);
+      var busDelay = Bus && Bus.getDelayInput(MODULE_ID);
 
-      // shared delay bus
-      sharedDelay = ctx.createDelay(1.5);
-      sharedDelay.delayTime.value = delayTimeMs / 1000;
-      delayFeedbackGain = ctx.createGain();
-      delayFeedbackGain.gain.value = delayFeedback;
-      delayWet = ctx.createGain();
-      delayWet.gain.value = 1;
-      sharedDelay.connect(delayWet);
-      delayWet.connect(master);
-      sharedDelay.connect(delayFeedbackGain);
-      delayFeedbackGain.connect(sharedDelay);
+      master = ctx.createGain();
+      master.gain.value = 1;
+      if (busIn) master.connect(busIn);
+      else master.connect(ctx.destination);
 
       noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
       var data = noiseBuf.getChannelData(0);
@@ -173,14 +156,14 @@ $(document).ready(function () {
         gain.gain.value = 0.8;
         var delaySend = ctx.createGain();
         delaySend.gain.value = 0;
-        // voice → drive/fold waveshaper → filter → comp → vol
+        // voice → drive/fold waveshaper → filter → comp → vol → bus
         preDrive.connect(shaper);
         shaper.connect(filter);
         filter.connect(comp);
         comp.connect(gain);
         gain.connect(master);
         gain.connect(delaySend);
-        delaySend.connect(sharedDelay);
+        if (busDelay) delaySend.connect(busDelay);
         return {
           preDrive: preDrive,
           shaper: shaper,
@@ -388,12 +371,10 @@ $(document).ready(function () {
     var html = "";
     html += '<div class="dm__transport">';
     html += '<button type="button" class="dm__btn dm__play">Play</button>';
-    html += '<button type="button" class="dm__btn dm__moduleMute" title="Mute this whole module" aria-pressed="false">Mute</button>';
     html += '<button type="button" class="dm__btn dm__random">Random</button>';
     html += '<button type="button" class="dm__btn dm__clear">Clear</button>';
     html += '<label class="dm__slider">Tempo <input type="range" class="dm__tempo" min="60" max="200" value="' + bpm + '"><span class="dm__tempoVal">' + bpm + "</span></label>";
     html += '<label class="dm__slider">Swing <input type="range" class="dm__swing" min="0" max="100" value="' + swing + '"></label>';
-    html += '<label class="dm__slider">Master <input type="range" class="dm__volume" min="0" max="100" value="' + Math.round(masterVol * 100) + '"></label>';
     html += '<label class="dm__slider">Bars <input type="range" class="dm__bars" min="' + MIN_BARS + '" max="' + MAX_BARS + '" value="' + bars + '"><span class="dm__barsVal">' + bars + "</span></label>";
     html += '<div class="dm__pager">';
     html += '<button type="button" class="dm__btn dm__pagePrev" title="Previous bar">◀</button>';
@@ -416,23 +397,14 @@ $(document).ready(function () {
     html += '<div class="dm__editHead">';
     html += '<span class="dm__editTrack"></span>';
     html += '<span class="dm__editStep"></span>';
-    html += '<div class="dm__tabs">';
-    html += '<button type="button" class="dm__btn dm__tab dm__tab--tone is-on" data-tab="tone">Tone</button>';
-    html += '<button type="button" class="dm__btn dm__tab dm__tab--mixer" data-tab="mixer">Mixer</button>';
-    html += "</div>";
     html += '<button type="button" class="dm__btn dm__clearStepLocks" title="Clear p-locks on the selected step">Clear step locks</button>';
     html += '<button type="button" class="dm__btn dm__clearTrackLocks" title="Clear all p-locks on this voice">Clear track locks</button>';
     html += "</div>";
     html += '<div class="dm__params dm__params--tone"></div>';
-    html += '<div class="dm__params dm__params--mixer" style="display:none"></div>';
-    html += '<div class="dm__fx">';
-    html += '<label class="dm__slider">Delay Time <input type="range" class="dm__delayTime" min="50" max="900" value="' + delayTimeMs + '"><span class="dm__delayTimeVal">' + delayTimeMs + "ms</span></label>";
-    html += '<label class="dm__slider">Feedback <input type="range" class="dm__delayFb" min="0" max="90" value="' + Math.round(delayFeedback * 100) + '"></label>';
-    html += "</div>";
     html += "</div>";
 
     html += '<div class="dm__gridWrap"><div class="dm__grid"></div></div>';
-    html += '<p class="dm__hint">Select a voice, tap steps to program. Tone includes <b>Drive</b> / <b>Fold</b> waveshaping before the filter. Turn on <b>P-Lock</b> for step locks (not track defaults). Locks target the selected step, or the playhead while playing (empty steps stay empty unless <b>Add trigs</b>). Bars 1–16; use ◀ ▶ to page.</p>';
+    html += '<p class="dm__hint">Select a voice, tap steps to program. Tone includes <b>Drive</b> / <b>Fold</b>, plus <b>Filter</b> / <b>Comp</b>. Module level and delay bus live in <b>Mixer</b>. Per-voice <b>M</b> stays on the grid. <b>P-Lock</b> for step locks; empty steps stay empty unless <b>Add trigs</b>.</p>';
     $root.html(html);
     renderParams();
     renderGrid();
@@ -460,15 +432,7 @@ $(document).ready(function () {
 
   function renderParams() {
     var p = currentEditParams();
-    var toneHtml = TONE_KEYS.map(function (k) { return paramSliderHtml(k, p[k]); }).join("");
-    var mixHtml = MIX_KEYS.map(function (k) { return paramSliderHtml(k, p[k]); }).join("");
-    $root.find(".dm__params--tone").html(toneHtml);
-    $root.find(".dm__params--mixer").html(mixHtml);
-    $root.find(".dm__params--tone").toggle(paramTab === "tone");
-    $root.find(".dm__params--mixer").toggle(paramTab === "mixer");
-    $root.find(".dm__tab").removeClass("is-on");
-    $root.find('.dm__tab[data-tab="' + paramTab + '"]').addClass("is-on");
-    // mark locked params
+    $root.find(".dm__params--tone").html(TONE_KEYS.map(function (k) { return paramSliderHtml(k, p[k]); }).join(""));
     ALL_KEYS.forEach(function (k) {
       var locked = selectedStep >= 0 && locks[selectedTrack][selectedStep] && locks[selectedTrack][selectedStep][k] != null;
       $root.find('[data-param="' + k + '"]').closest(".dm__param").toggleClass("is-locked", !!locked);
@@ -595,7 +559,7 @@ $(document).ready(function () {
     }
 
     // live preview of mixer on the channel
-    if (ensureAudio() && (MIX_KEYS.indexOf(key) !== -1 || key === "drive" || key === "fold")) {
+    if (ensureAudio() && (MIX_KEYS.indexOf(key) !== -1 || key === "drive" || key === "fold" || key === "filter" || key === "comp")) {
       applyMixerAt(selectedTrack, resolvedParams(selectedTrack, selectedStep), ctx.currentTime);
     }
     // preview sound for tone changes (only if this step would actually fire a hit)
@@ -673,11 +637,6 @@ $(document).ready(function () {
     renderGrid();
   });
 
-  $root.on("click", ".dm__tab", function () {
-    paramTab = $(this).attr("data-tab");
-    renderParams();
-  });
-
   $root.on("click", ".dm__lockMode", function () {
     lockMode = !lockMode;
     updateEditLabels();
@@ -688,10 +647,6 @@ $(document).ready(function () {
 
   $root.on("input", ".dm__paramRange", function () {
     setParam($(this).attr("data-param"), this.value, true);
-  });
-  $root.on("click", ".dm__paramMute", function () {
-    var on = !$(this).hasClass("is-on");
-    setParam("mute", on ? 1 : 0, true);
   });
 
   $root.on("click", ".dm__clearStepLocks", function () {
@@ -770,6 +725,12 @@ $(document).ready(function () {
   $root.on("click", ".dm__random", function () {
     var n = totalSteps();
     for (var i = 0; i < TRACKS.length; i++) {
+      // randomize this voice’s track-default tone params
+      TONE_KEYS.forEach(function (k) {
+        if (Math.random() < 0.75) {
+          trackParams[i][k] = randInt(PARAM_DEFS[k].min, PARAM_DEFS[k].max);
+        }
+      });
       for (var s = 0; s < n; s++) {
         pattern[i][s] = Math.random() < DENSITY[i];
         locks[i][s] = pattern[i][s] && Math.random() < 0.55 ? randomDrumLock() : null;
@@ -782,6 +743,9 @@ $(document).ready(function () {
     // ensure downbeat kick/snare still get a chance at locks
     if (!locks[0][0] && Math.random() < 0.7) locks[0][0] = randomDrumLock();
     selectedStep = -1;
+    if (ensureAudio()) {
+      for (var t = 0; t < TRACKS.length; t++) applyMixerAt(t, trackParams[t], ctx.currentTime);
+    }
     renderParams();
     renderGrid();
     updateEditLabels();
@@ -795,30 +759,6 @@ $(document).ready(function () {
   $root.on("input", ".dm__swing", function () {
     swing = parseInt(this.value, 10);
     if (Clock) Clock.setSwing(swing, MODULE_ID);
-  });
-  function applyModuleMuteUI() {
-    $root.find(".dm__moduleMute").toggleClass("is-on", moduleMute).attr("aria-pressed", moduleMute);
-  }
-  function setMasterOutput() {
-    if (master) master.gain.value = moduleMute ? 0 : masterVol;
-  }
-  $root.on("click", ".dm__moduleMute", function () {
-    moduleMute = !moduleMute;
-    applyModuleMuteUI();
-    if (ensureAudio()) setMasterOutput();
-  });
-  $root.on("input", ".dm__volume", function () {
-    masterVol = parseInt(this.value, 10) / 100;
-    setMasterOutput();
-  });
-  $root.on("input", ".dm__delayTime", function () {
-    delayTimeMs = parseInt(this.value, 10);
-    $root.find(".dm__delayTimeVal").text(delayTimeMs + "ms");
-    if (sharedDelay) sharedDelay.delayTime.setTargetAtTime(delayTimeMs / 1000, ctx.currentTime, 0.01);
-  });
-  $root.on("input", ".dm__delayFb", function () {
-    delayFeedback = parseInt(this.value, 10) / 100;
-    if (delayFeedbackGain) delayFeedbackGain.gain.setTargetAtTime(delayFeedback, ctx.currentTime, 0.01);
   });
   $root.on("change", ".dm__mainClock", function () {
     if (!Clock) return;
@@ -856,21 +796,11 @@ $(document).ready(function () {
     setPlayhead(local);
   }
 
-  function unmuteAllTracks() {
-    for (var i = 0; i < TRACKS.length; i++) trackMute[i] = false;
-    renderGrid();
-    if (ctx) {
-      for (var j = 0; j < TRACKS.length; j++) applyMixerAt(j, trackParams[j], ctx.currentTime);
-    }
-  }
-
   function onTransport(t) {
     playing = !!t.playing;
     if (playing) {
       $play.text("Stop").addClass("is-on");
       ensureAudio();
-      // module that started transport is audible; others stay at their mute state
-      if (t.fromId === MODULE_ID) unmuteAllTracks();
       for (var i = 0; i < TRACKS.length; i++) applyMixerAt(i, trackParams[i], ctx.currentTime);
     } else {
       $play.text("Play").removeClass("is-on");

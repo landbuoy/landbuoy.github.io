@@ -61,7 +61,10 @@ ol{margin:0;padding:0}table td,table th{padding:0}.c5{color:#0000ff;font-weight:
    follows the icon's shape, so transparent PNGs glow around their outline. */
 .button:hover .buttonIcon,
 .glyph:hover .glyphIcon,
-.button--fortytwo:hover img {
+.button--fortytwo:hover img,
+.button--organ:hover .button--organ__icon,
+.button--bassSynth:hover .button--bassSynth__icon,
+.button--drumMachine:hover .button--drumMachine__icon {
   filter: drop-shadow(0 0 16px var(--morph-start, #ff6347))
     drop-shadow(0 0 32px var(--morph-start, #ff6347));
 }
@@ -147,9 +150,7 @@ ol{margin:0;padding:0}table td,table th{padding:0}.c5{color:#0000ff;font-weight:
 .button.button--info,
 .button.button--waaaves,
 .button.button--waaavesApp,
-.button.button--drumMachine,
-.button.button--organ,
-.button.button--bassSynth {
+.button.button--mixer {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -177,15 +178,42 @@ ol{margin:0;padding:0}table td,table th{padding:0}.c5{color:#0000ff;font-weight:
 .button--info:hover,
 .button--waaaves:hover,
 .button--waaavesApp:hover,
-.button--drumMachine:hover,
-.button--organ:hover,
-.button--bassSynth:hover {
+.button--mixer:hover {
   box-shadow: 0px 0px 32px var(--morph-start, #ff6347);
 }
 
 /* Glyphs placed in the nav line up with the top of the row */
 .nav .glyph {
   vertical-align: top;
+}
+
+/* Drums / Bass / Organ: icon-only in .nav (left of Play 42) */
+.button--drumMachine,
+.button--bassSynth,
+.button--organ {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100px;
+  height: 100px;
+  margin: 8px;
+  padding: 0;
+  vertical-align: top;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.button--drumMachine__icon,
+.button--bassSynth__icon,
+.button--organ__icon {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transform: rotate3d(0, 1, 0, 0deg);
+  transition: 0.5s;
 }
 
 /* The domino back (reverse.png) is a portrait image; it is laid on its side so it

@@ -1,0 +1,135 @@
+/* Shared Mixer modal */
+
+.modalContainer--mixer {
+  display: none;
+  top: 10%;
+  left: 50%;
+  margin-left: -340px;
+  width: 680px;
+  height: auto;
+  max-height: 90vh;
+  box-shadow: 0px 0px 32px #ff6347;
+  animation: morphFromInverse 180s infinite;
+}
+
+.modalContainer--mixer:hover {
+  cursor: default;
+}
+
+.modalContainer--mixer .modalInnerContainer {
+  overflow-y: auto;
+  padding: 0.75rem 1rem 1rem;
+  color: #000000;
+  font-family: "Courier New", monospace;
+}
+
+.mixer button {
+  font-family: "MingLiU", serif;
+  font-style: italic;
+  font-weight: bold;
+  color: #000000;
+  background: rgba(255, 255, 255, 0.35);
+  border: 1px solid lime;
+  border-radius: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mx__btn {
+  height: 34px;
+  padding: 0 0.75rem;
+  font-size: 1rem;
+}
+
+.mx__btn:hover {
+  box-shadow: 0 0 12px var(--morph-start, #ff6347);
+}
+
+.mixer .mx__btn.is-on,
+.mixer .mx__btn.is-recording {
+  background: var(--morph-start, black);
+  color: var(--page-bg, #ffffff);
+}
+
+.mx__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  margin-bottom: 0.85rem;
+}
+
+.mx__row,
+.mx__master {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.7rem;
+}
+
+.mx__name {
+  min-width: 4.5em;
+  font-weight: bold;
+  text-transform: uppercase;
+  font-size: 0.9rem;
+}
+
+.mx__slider {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+}
+
+.mx__slider input[type="range"] {
+  width: 7rem;
+}
+
+.mx__bus,
+.mx__record {
+  padding-top: 0.65rem;
+  margin-top: 0.35rem;
+  border-top: 1px dashed rgba(0, 0, 0, 0.25);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.75rem;
+}
+
+.mx__busTitle {
+  width: 100%;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  font-weight: bold;
+  margin-bottom: 0.15rem;
+}
+
+.mx__format {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+}
+
+.mx__recStatus {
+  font-size: 0.8rem;
+  opacity: 0.85;
+}
+
+.mx__hint {
+  width: 100%;
+  margin: 0.25rem 0 0;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  opacity: 0.9;
+}
+
+@media (max-width: 720px) {
+  .modalContainer.modalContainer--mixer {
+    left: 2%;
+    margin-left: 0;
+    width: 96%;
+  }
+}
