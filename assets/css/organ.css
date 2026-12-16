@@ -1,0 +1,426 @@
+/* Organ modal — additive poly synth; matches drum machine / site modal language */
+
+.modalContainer--organ {
+  display: none;
+  top: 5%;
+  left: 50%;
+  margin-left: -480px;
+  width: 960px;
+  height: auto;
+  max-height: 92vh;
+  box-shadow: 0px 0px 32px #ff6347;
+  animation: morphFromInverse 180s infinite;
+}
+
+.modalContainer--organ:hover {
+  cursor: default;
+}
+
+.modalContainer--organ .modalInnerContainer {
+  overflow-y: auto;
+  padding-top: 0.75rem;
+  color: #000000;
+  font-family: "Courier New", monospace;
+}
+
+.organ button {
+  font-family: "MingLiU", serif;
+  font-style: italic;
+  font-weight: bold;
+  color: #000000;
+  background: rgba(255, 255, 255, 0.35);
+  border: 1px solid lime;
+  border-radius: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.org__transport,
+.org__arp,
+.org__editHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.7rem;
+  margin-bottom: 0.65rem;
+}
+
+.org__btn {
+  height: 36px;
+  padding: 0 0.85rem;
+  font-size: 1.05rem;
+}
+
+.org__btn:hover,
+.org__voicePad:hover,
+.org__key:hover,
+.org__mute:hover {
+  box-shadow: 0 0 12px var(--morph-start, #ff6347);
+}
+
+.organ .org__btn.is-on {
+  background: var(--morph-start, black);
+  color: var(--page-bg, #ffffff);
+}
+
+.org__pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.org__pageLabel {
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  min-width: 5.5em;
+  text-align: center;
+}
+
+.org__slider,
+.org__select,
+.org__check {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+}
+
+.org__check {
+  cursor: pointer;
+  user-select: none;
+}
+
+.org__check input {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--morph-start, #000000);
+  cursor: pointer;
+}
+
+.org__slider input[type="range"] {
+  width: 90px;
+  accent-color: var(--morph-start, #000000);
+}
+
+.org__select select {
+  font-family: "Courier New", monospace;
+  border: 1px solid lime;
+  background: rgba(255, 255, 255, 0.5);
+  height: 32px;
+}
+
+.org__tempoVal,
+.org__barsVal,
+.org__delayTimeVal,
+.org__arpDivVal {
+  min-width: 2.2em;
+  font-weight: bold;
+}
+
+.org__voices {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-bottom: 0.55rem;
+}
+
+.org__voicePad {
+  position: relative;
+  height: 56px;
+  font-size: 1rem;
+}
+
+.org__voiceNote {
+  display: block;
+  font-family: "Courier New", monospace;
+  font-style: normal;
+  font-size: 0.75rem;
+  opacity: 0.75;
+}
+
+.organ .org__voicePad.is-selected {
+  outline: 2px solid #ffffff;
+  outline-offset: -2px;
+}
+
+.org__keyboardBlock {
+  margin-bottom: 0.75rem;
+  padding: 0.45rem 0.55rem 0.55rem;
+  border: 1px solid lime;
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.org__keySig {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-bottom: 0.45rem;
+}
+
+.org__keySigBtn {
+  min-width: 2.4rem;
+  height: 40px;
+  padding: 0 0.3rem;
+  font-size: 0.85rem;
+  line-height: 1.05;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.org__keySigName {
+  display: block;
+  font-family: "Courier New", monospace;
+  font-style: normal;
+  font-size: 0.65rem;
+  opacity: 0.8;
+}
+
+.org__rangeSlider {
+  margin-bottom: 0.45rem;
+}
+
+.org__rangeSlider input[type="range"] {
+  width: 180px;
+}
+
+.org__keyRangeVal {
+  min-width: 6em;
+  font-weight: bold;
+}
+
+.org__keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.org__keysEmpty {
+  font-size: 0.8rem;
+  opacity: 0.7;
+}
+
+.org__key {
+  min-width: 2.1rem;
+  height: 40px;
+  padding: 0 0.25rem;
+  font-size: 0.7rem;
+  font-family: "Courier New", monospace;
+  font-style: normal;
+}
+
+.org__key--black {
+  background: rgba(0, 0, 0, 0.35);
+  color: #ffffff;
+}
+
+.organ .org__key.is-down,
+.organ .org__key.is-active {
+  background: var(--morph-start, black);
+  color: var(--page-bg, #ffffff);
+}
+
+.org__edit {
+  margin-bottom: 0.75rem;
+  padding: 0.55rem 0.65rem 0.7rem;
+  border: 1px solid lime;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.org__editVoice {
+  font-family: "MingLiU", serif;
+  font-style: italic;
+  font-weight: bold;
+  font-size: 1.15rem;
+}
+
+.org__editStep {
+  font-size: 0.8rem;
+  opacity: 0.85;
+}
+
+.org__tabs {
+  display: inline-flex;
+  gap: 0.3rem;
+}
+
+.org__params {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.85rem;
+  margin-bottom: 0.4rem;
+}
+
+.org__param {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.org__paramLabel {
+  min-width: 3.6em;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+}
+
+.org__param--drawbar .org__paramLabel {
+  min-width: 2.4em;
+  letter-spacing: -0.02em;
+}
+
+.org__param--drawbar .org__paramRange {
+  width: 5.5rem;
+}
+
+.org__params--tone {
+  gap: 0.35rem 0.55rem;
+}
+
+.org__param.is-locked .org__paramLabel::after {
+  content: " ●";
+  color: #ffffff;
+  text-shadow: 0 0 4px #000000;
+}
+
+.org__fx {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.85rem;
+  padding-top: 0.35rem;
+  border-top: 1px dashed rgba(0, 0, 0, 0.25);
+}
+
+.org__gridWrap {
+  overflow-x: auto;
+}
+
+.org__grid {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 640px;
+}
+
+.org__row {
+  display: grid;
+  grid-template-columns: 7.5rem repeat(16, 1fr);
+  column-gap: 3px;
+  align-items: stretch;
+}
+
+.org__label {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.org__mute {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  font-size: 0.75rem;
+}
+
+.organ .org__mute.is-on {
+  background: #000000;
+  color: lime;
+}
+
+.org__name {
+  font-family: "MingLiU", serif;
+  font-style: italic;
+  font-weight: bold;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.org__name.is-selected {
+  text-decoration: underline;
+}
+
+.org__rowNote {
+  font-size: 0.65rem;
+  opacity: 0.7;
+}
+
+.org__row.is-muted .org__name {
+  opacity: 0.4;
+  text-decoration: line-through;
+}
+
+.org__step {
+  position: relative;
+  height: 30px;
+  padding: 0;
+  min-width: 0;
+}
+
+.org__step--group {
+  margin-left: 5px;
+}
+
+.organ .org__step--alt {
+  background: rgba(255, 255, 255, 0.6);
+}
+
+.organ .org__step.is-on {
+  background: var(--morph-start, black);
+}
+
+.organ .org__step.has-lock::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 5px;
+  height: 5px;
+  background: #ffffff;
+  box-shadow: 0 0 4px #000000;
+}
+
+.organ .org__step.is-selected {
+  box-shadow: inset 0 0 0 2px lime, 0 0 8px lime;
+}
+
+.organ .org__step.is-playhead {
+  box-shadow: inset 0 0 0 2px #ffffff, 0 0 8px #ffffff;
+}
+
+.org__hint {
+  margin: 0.8rem 0 0;
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+.org__hint b {
+  font-family: "MingLiU", serif;
+  font-style: italic;
+}
+
+@media only screen and (max-width: 640px) {
+  .modalContainer.modalContainer--organ {
+    top: 3%;
+    left: 2%;
+    right: 2%;
+    width: 96%;
+    margin-left: 0;
+    max-height: 94vh;
+  }
+
+  .org__voices {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .org__row {
+    grid-template-columns: 5rem repeat(16, 1fr);
+    column-gap: 2px;
+  }
+
+  .org__step {
+    height: 26px;
+  }
+}

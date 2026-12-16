@@ -1,0 +1,388 @@
+/* Bass synth modal — mono + arp; matches drum / organ modal language */
+
+.modalContainer--bassSynth {
+  display: none;
+  top: 6%;
+  left: 50%;
+  margin-left: -460px;
+  width: 920px;
+  height: auto;
+  max-height: 92vh;
+  box-shadow: 0px 0px 32px #ff6347;
+  animation: morphFromInverse 180s infinite;
+}
+
+.modalContainer--bassSynth:hover {
+  cursor: default;
+}
+
+.modalContainer--bassSynth .modalInnerContainer {
+  overflow-y: auto;
+  padding-top: 0.75rem;
+  color: #000000;
+  font-family: "Courier New", monospace;
+}
+
+.bassSynth button {
+  font-family: "MingLiU", serif;
+  font-style: italic;
+  font-weight: bold;
+  color: #000000;
+  background: rgba(255, 255, 255, 0.35);
+  border: 1px solid lime;
+  border-radius: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.bs__transport,
+.bs__arp,
+.bs__editHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.7rem;
+  margin-bottom: 0.65rem;
+}
+
+.bs__btn {
+  height: 36px;
+  padding: 0 0.85rem;
+  font-size: 1.05rem;
+}
+
+.bs__btn:hover,
+.bs__key:hover,
+.bs__mute:hover {
+  box-shadow: 0 0 12px var(--morph-start, #ff6347);
+}
+
+.bassSynth .bs__btn.is-on {
+  background: var(--morph-start, black);
+  color: var(--page-bg, #ffffff);
+}
+
+.bs__pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.bs__pageLabel {
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  min-width: 5.5em;
+  text-align: center;
+}
+
+.bs__slider,
+.bs__select,
+.bs__check {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+}
+
+.bs__check {
+  cursor: pointer;
+  user-select: none;
+}
+
+.bs__check input {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--morph-start, #000000);
+  cursor: pointer;
+}
+
+.bs__slider input[type="range"] {
+  width: 90px;
+  accent-color: var(--morph-start, #000000);
+}
+
+.bs__select select {
+  font-family: "Courier New", monospace;
+  border: 1px solid lime;
+  background: rgba(255, 255, 255, 0.5);
+  height: 32px;
+}
+
+.bs__tempoVal,
+.bs__barsVal,
+.bs__delayTimeVal,
+.bs__arpDivVal {
+  min-width: 2.2em;
+  font-weight: bold;
+}
+
+.bs__arp {
+  padding: 0.45rem 0.55rem;
+  border: 1px solid lime;
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.bs__arpNotes {
+  font-size: 0.8rem;
+  opacity: 0.85;
+}
+
+.bs__keyboardBlock {
+  margin-bottom: 0.75rem;
+  padding: 0.45rem 0.55rem 0.55rem;
+  border: 1px solid lime;
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.bs__keySig {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-bottom: 0.45rem;
+}
+
+.bs__keySigBtn {
+  min-width: 2.4rem;
+  height: 40px;
+  padding: 0 0.3rem;
+  font-size: 0.85rem;
+  line-height: 1.05;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.bs__keySigName {
+  display: block;
+  font-family: "Courier New", monospace;
+  font-style: normal;
+  font-size: 0.65rem;
+  opacity: 0.8;
+}
+
+.bs__rangeSlider {
+  margin-bottom: 0.45rem;
+}
+
+.bs__rangeSlider input[type="range"] {
+  width: 180px;
+}
+
+.bs__keyRangeVal {
+  min-width: 6em;
+  font-weight: bold;
+}
+
+.bs__keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.bs__keysEmpty {
+  font-size: 0.8rem;
+  opacity: 0.7;
+}
+
+.bs__key {
+  min-width: 2.1rem;
+  height: 40px;
+  padding: 0 0.25rem;
+  font-size: 0.7rem;
+  font-family: "Courier New", monospace;
+  font-style: normal;
+}
+
+.bs__key--black {
+  background: rgba(0, 0, 0, 0.35);
+  color: #ffffff;
+}
+
+.bassSynth .bs__key.is-down,
+.bassSynth .bs__key.is-active {
+  background: var(--morph-start, black);
+  color: var(--page-bg, #ffffff);
+}
+
+.bs__edit {
+  margin-bottom: 0.75rem;
+  padding: 0.55rem 0.65rem 0.7rem;
+  border: 1px solid lime;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.bs__editTrack {
+  font-family: "MingLiU", serif;
+  font-style: italic;
+  font-weight: bold;
+  font-size: 1.15rem;
+}
+
+.bs__editStep {
+  font-size: 0.8rem;
+  opacity: 0.85;
+}
+
+.bs__tabs {
+  display: inline-flex;
+  gap: 0.3rem;
+}
+
+.bs__params {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.85rem;
+  margin-bottom: 0.4rem;
+}
+
+.bs__param {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.bs__paramLabel {
+  min-width: 3.6em;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+}
+
+.bs__params--tone {
+  gap: 0.35rem 0.65rem;
+}
+
+.bs__param.is-locked .bs__paramLabel::after {
+  content: " ●";
+  color: #ffffff;
+  text-shadow: 0 0 4px #000000;
+}
+
+.bs__fx {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.85rem;
+  padding-top: 0.35rem;
+  border-top: 1px dashed rgba(0, 0, 0, 0.25);
+}
+
+.bs__gridWrap {
+  overflow-x: auto;
+}
+
+.bs__grid {
+  min-width: 640px;
+}
+
+.bs__row {
+  display: grid;
+  grid-template-columns: 7.5rem repeat(16, 1fr);
+  column-gap: 3px;
+  align-items: stretch;
+}
+
+.bs__label {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.bs__mute {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  font-size: 0.75rem;
+}
+
+.bassSynth .bs__mute.is-on {
+  background: #000000;
+  color: lime;
+}
+
+.bs__name {
+  font-family: "MingLiU", serif;
+  font-style: italic;
+  font-weight: bold;
+  font-size: 0.95rem;
+}
+
+.bs__rowNote {
+  font-size: 0.65rem;
+  opacity: 0.7;
+}
+
+.bs__row.is-muted .bs__name {
+  opacity: 0.4;
+  text-decoration: line-through;
+}
+
+.bs__step {
+  position: relative;
+  height: 36px;
+  padding: 0;
+  min-width: 0;
+}
+
+.bs__step--group {
+  margin-left: 5px;
+}
+
+.bassSynth .bs__step--alt {
+  background: rgba(255, 255, 255, 0.6);
+}
+
+.bassSynth .bs__step.is-on {
+  background: var(--morph-start, black);
+}
+
+.bassSynth .bs__step.has-lock::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 5px;
+  height: 5px;
+  background: #ffffff;
+  box-shadow: 0 0 4px #000000;
+}
+
+.bassSynth .bs__step.is-selected {
+  box-shadow: inset 0 0 0 2px lime, 0 0 8px lime;
+}
+
+.bassSynth .bs__step.is-playhead {
+  box-shadow: inset 0 0 0 2px #ffffff, 0 0 8px #ffffff;
+}
+
+.bs__hint {
+  margin: 0.8rem 0 0;
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+.bs__hint b {
+  font-family: "MingLiU", serif;
+  font-style: italic;
+}
+
+@media only screen and (max-width: 640px) {
+  .modalContainer.modalContainer--bassSynth {
+    top: 3%;
+    left: 2%;
+    right: 2%;
+    width: 96%;
+    margin-left: 0;
+    max-height: 94vh;
+  }
+
+  .bs__row {
+    grid-template-columns: 5rem repeat(16, 1fr);
+    column-gap: 2px;
+  }
+
+  .bs__step {
+    height: 28px;
+  }
+}

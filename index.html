@@ -25,6 +25,9 @@
   <link rel="stylesheet" type="text/css" href="style.css" />
   <link rel="stylesheet" type="text/css" href="assets/css/waaaves.css" />
   <link rel="stylesheet" type="text/css" href="assets/css/waaavesMobile.css" />
+  <link rel="stylesheet" type="text/css" href="assets/css/drumMachine.css" />
+  <link rel="stylesheet" type="text/css" href="assets/css/organ.css" />
+  <link rel="stylesheet" type="text/css" href="assets/css/bassSynth.css" />
   
   <!-- Favicon -->
   <link
@@ -50,19 +53,28 @@
           title="Color data"
           aria-label="Color data"
         ></div>
+        <div class="button button--resume">
+          Max Coker CV
+        </div>
       </div>
       <div class="logoContainer">
         <div class="logoContainer__inner">
           LAND BUOY
         </div>
       </div>
-      <!-- right of the logo: the CV, and the Video Playground app launcher -->
+      <!-- right of the logo: Video Playground, Drums, Organ, Bass -->
       <div class="titleBar__right">
-        <div class="button button--resume">
-          Max Coker CV
-        </div>
         <div class="button button--waaavesApp">
           Video Playground
+        </div>
+        <div class="button button--drumMachine" role="button" tabindex="0">
+          Drums
+        </div>
+        <div class="button button--organ" role="button" tabindex="0">
+          Organ
+        </div>
+        <div class="button button--bassSynth" role="button" tabindex="0">
+          Bass
         </div>
       </div>
     </div>
@@ -415,6 +427,33 @@
       </div>
     </div>
 
+    <!-- Drum machine: assets/js/drumMachine.js builds the pads and step sequencer inside it -->
+    <div class="modalContainer modalContainer--drumMachine">
+      <header class="modalHeader">
+        <div class="aquaButton aquaButton--drumMachine">X</div>
+        <h2 class="modalTitle">Drums</h2>
+      </header>
+      <div class="modalInnerContainer drumMachine"></div>
+    </div>
+
+    <!-- Organ: additive poly synth + sequencer (assets/js/organ.js), synced via sharedClock.js -->
+    <div class="modalContainer modalContainer--organ">
+      <header class="modalHeader">
+        <div class="aquaButton aquaButton--organ">X</div>
+        <h2 class="modalTitle">Organ</h2>
+      </header>
+      <div class="modalInnerContainer organ"></div>
+    </div>
+
+    <!-- Bass: monophonic synth + arp + sequencer (assets/js/bassSynth.js) -->
+    <div class="modalContainer modalContainer--bassSynth">
+      <header class="modalHeader">
+        <div class="aquaButton aquaButton--bassSynth">X</div>
+        <h2 class="modalTitle">Bass</h2>
+      </header>
+      <div class="modalInnerContainer bassSynth"></div>
+    </div>
+
     <!-- Happy Triangle Video Playground app (WebGL2), built by assets/js/waaaves.js the first time it is opened.
          Two separate, draggable and resizable windows: the output monitor and the control window. -->
     <div class="modalContainer modalContainer--waaavesMonitor">
@@ -449,6 +488,10 @@
   </div>
 
   <script type="text/javascript" src="assets/js/scripts.js"></script>
+  <script type="text/javascript" src="assets/js/sharedClock.js"></script>
+  <script type="text/javascript" src="assets/js/drumMachine.js"></script>
+  <script type="text/javascript" src="assets/js/organ.js"></script>
+  <script type="text/javascript" src="assets/js/bassSynth.js"></script>
   <script type="text/javascript" src="assets/js/hausaufgabe.js"></script>
   <script type="text/javascript" src="assets/video/manifest.js"></script>
   <script type="text/javascript" src="assets/js/videoLibrary.js"></script>

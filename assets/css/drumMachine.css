@@ -1,0 +1,407 @@
+/* Drum machine modal (assets/js/drumMachine.js). Same look as the other modals: shifting
+   background, lime outlines, logo font, and the page's inverted color (--morph-start) for fills. */
+
+.modalContainer--drumMachine {
+  display: none;
+  top: 6%;
+  left: 50%;
+  margin-left: -460px; /* half of width, to center */
+  width: 920px;
+  height: auto;
+  max-height: 90vh;
+  box-shadow: 0px 0px 32px #ff6347;
+  animation: morphFromInverse 180s infinite;
+}
+
+/* only the header drags it (see scripts.js), so the body keeps a normal cursor */
+.modalContainer--drumMachine:hover {
+  cursor: default;
+}
+
+.modalContainer--drumMachine .modalInnerContainer {
+  overflow-y: auto;
+  padding-top: 0.75rem;
+  color: #000000;
+  font-family: "Courier New", monospace;
+}
+
+/* ---- buttons (transport, pads, mute) ---- */
+.drumMachine button {
+  font-family: "MingLiU", serif;
+  font-style: italic;
+  font-weight: bold;
+  color: #000000;
+  background: rgba(255, 255, 255, 0.35);
+  border: 1px solid lime;
+  border-radius: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.dm__transport {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.dm__btn {
+  height: 36px;
+  padding: 0 0.9rem;
+  font-size: 1.1rem;
+}
+
+.dm__btn:hover,
+.dm__pad:hover,
+.dm__mute:hover {
+  box-shadow: 0 0 12px var(--morph-start, #ff6347);
+}
+
+.drumMachine .dm__btn.is-on {
+  background: var(--morph-start, black);
+  color: var(--page-bg, #ffffff);
+}
+
+.dm__pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.dm__pageLabel {
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  min-width: 5.5em;
+  text-align: center;
+}
+
+.dm__check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  cursor: pointer;
+  user-select: none;
+}
+
+.dm__check input {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--morph-start, #000000);
+  cursor: pointer;
+}
+
+.dm__slider {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+}
+
+.dm__slider input[type="range"] {
+  width: 100px;
+  accent-color: var(--morph-start, #000000);
+}
+
+.dm__tempoVal,
+.dm__barsVal,
+.dm__delayTimeVal {
+  min-width: 2.2em;
+  font-weight: bold;
+}
+
+/* ---- pads ---- */
+.dm__pads {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 6px;
+  margin-bottom: 0.75rem;
+}
+
+.dm__pad {
+  position: relative;
+  height: 64px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.95rem;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.dm__padKey {
+  position: absolute;
+  right: 5px;
+  bottom: 3px;
+  font-family: "Courier New", monospace;
+  font-style: normal;
+  font-size: 0.7rem;
+  opacity: 0.7;
+}
+
+.drumMachine .dm__pad.is-hit,
+.drumMachine .dm__pad:active {
+  background: var(--morph-start, black);
+  color: var(--page-bg, #ffffff);
+  box-shadow: 0 0 18px var(--morph-start, #ff6347);
+}
+
+.drumMachine .dm__pad.is-selected {
+  outline: 2px solid #ffffff;
+  outline-offset: -2px;
+}
+
+/* ---- tone / mixer edit panel ---- */
+.dm__edit {
+  margin-bottom: 0.85rem;
+  padding: 0.55rem 0.65rem 0.7rem;
+  border: 1px solid lime;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.dm__editHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.7rem;
+  margin-bottom: 0.55rem;
+}
+
+.dm__editTrack {
+  font-family: "MingLiU", serif;
+  font-style: italic;
+  font-weight: bold;
+  font-size: 1.2rem;
+}
+
+.dm__editStep {
+  font-size: 0.8rem;
+  opacity: 0.85;
+}
+
+.dm__tabs {
+  display: inline-flex;
+  gap: 0.3rem;
+}
+
+.dm__params {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.9rem;
+  margin-bottom: 0.45rem;
+}
+
+.dm__param {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.dm__paramLabel {
+  min-width: 3.2em;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+}
+
+.dm__param.is-locked .dm__paramLabel::after {
+  content: " ●";
+  color: #ffffff;
+  text-shadow: 0 0 4px #000000;
+}
+
+.dm__param.is-locked input[type="range"] {
+  outline: 1px solid #ffffff;
+}
+
+.dm__paramMute {
+  height: 30px;
+  min-width: 4.5em;
+  font-size: 0.95rem;
+}
+
+.dm__fx {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.9rem;
+  padding-top: 0.35rem;
+  border-top: 1px dashed rgba(0, 0, 0, 0.25);
+}
+
+/* ---- step grid ---- */
+.dm__gridWrap {
+  overflow-x: auto;
+}
+
+.dm__grid {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 640px;
+}
+
+.dm__row {
+  display: grid;
+  grid-template-columns: 7.5rem repeat(16, 1fr);
+  column-gap: 3px;
+  align-items: stretch;
+}
+
+.dm__label {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.dm__mute {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  font-size: 0.75rem;
+  line-height: 1;
+}
+
+.drumMachine .dm__mute.is-on {
+  background: #000000;
+  color: lime;
+}
+
+.dm__name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-family: "MingLiU", serif;
+  font-style: italic;
+  font-weight: bold;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.dm__name.is-selected {
+  text-decoration: underline;
+}
+
+.dm__row.is-muted .dm__name {
+  opacity: 0.4;
+  text-decoration: line-through;
+}
+
+.dm__step {
+  position: relative;
+  height: 30px;
+  padding: 0;
+  min-width: 0;
+}
+
+.dm__step--group {
+  margin-left: 5px; /* a small gap between each group of four beats */
+}
+
+.drumMachine .dm__step--alt {
+  background: rgba(255, 255, 255, 0.6);
+}
+
+.drumMachine .dm__step.is-on {
+  background: var(--morph-start, black);
+}
+
+/* p-lock marker: small corner pip */
+.drumMachine .dm__step.has-lock::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 5px;
+  height: 5px;
+  background: #ffffff;
+  box-shadow: 0 0 4px #000000;
+}
+
+.drumMachine .dm__step.is-selected {
+  box-shadow: inset 0 0 0 2px lime, 0 0 8px lime;
+}
+
+.dm__row.is-muted .dm__step.is-on {
+  opacity: 0.35;
+}
+
+/* the column that is playing right now */
+.drumMachine .dm__step.is-playhead {
+  box-shadow: inset 0 0 0 2px #ffffff, 0 0 8px #ffffff;
+}
+
+.drumMachine .dm__step.is-playhead.is-selected {
+  box-shadow: inset 0 0 0 2px #ffffff, 0 0 8px lime;
+}
+
+.dm__hint {
+  margin: 0.8rem 0 0;
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+.dm__hint b {
+  font-family: "MingLiU", serif;
+  font-style: italic;
+}
+
+/* ---- phones ---- */
+@media only screen and (max-width: 640px) {
+  .modalContainer.modalContainer--drumMachine {
+    top: 4%;
+    bottom: auto;
+    left: 2%;
+    right: 2%;
+    width: 96%;
+    min-width: 0;
+    height: auto;
+    max-height: 92vh;
+    margin-left: 0;
+  }
+
+  .dm__pads {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .dm__pad {
+    height: 52px;
+  }
+
+  .dm__row {
+    grid-template-columns: 4.6rem repeat(16, 1fr);
+    column-gap: 2px;
+  }
+
+  .dm__name {
+    font-size: 0.7rem;
+  }
+
+  .dm__mute {
+    width: 18px;
+    height: 18px;
+    font-size: 0.65rem;
+  }
+
+  .dm__step {
+    height: 26px;
+  }
+
+  .dm__step--group {
+    margin-left: 3px;
+  }
+
+  .dm__slider input[type="range"] {
+    width: 80px;
+  }
+
+  .dm__editHead .dm__btn {
+    font-size: 0.95rem;
+    padding: 0 0.55rem;
+  }
+}

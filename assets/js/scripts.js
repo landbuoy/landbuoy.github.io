@@ -3,8 +3,9 @@ $(document).ready(function () {
   // Draggable modals (the color data and CV modals can only be dragged by their headers,
   // so their text can be selected and their content scrolled; the Video Playground windows are full of
   // sliders, so waaaves.js makes those draggable by their headers itself)
-  $(".modalContainer").not(".modalContainer--colorData, .modalContainer--resume, .modalContainer--waaavesApp, .modalContainer--waaavesMonitor").draggable();
-  $(".modalContainer--colorData, .modalContainer--resume").draggable({ handle: ".modalHeader" });
+  $(".modalContainer").not(".modalContainer--colorData, .modalContainer--resume, .modalContainer--waaavesApp, .modalContainer--waaavesMonitor, .modalContainer--drumMachine, .modalContainer--organ, .modalContainer--bassSynth").draggable();
+  // (drum / organ / bass are full of pads and sliders, so they only drag by their headers)
+  $(".modalContainer--colorData, .modalContainer--resume, .modalContainer--drumMachine, .modalContainer--organ, .modalContainer--bassSynth").draggable({ handle: ".modalHeader" });
 
   // Shrink a modal title's font until it fits inside its header.
   // Must run while the modal is visible, because hidden elements have no width.
@@ -231,6 +232,12 @@ $(document).ready(function () {
     $(".modalContainer--colorData").css("box-shadow", "0px 0px 32px" + c2);
     $(".modalContainer--uploadIThought").css("box-shadow", "0px 0px 32px" + c2);
     $(".modalContainer--uploadIIThoughts").css("box-shadow", "0px 0px 32px" + c2);
+    $(".modalContainer--drumMachine").css("box-shadow", "0px 0px 32px" + c2);
+    $(".aquaButton--drumMachine").css("background", c2);
+    $(".modalContainer--organ").css("box-shadow", "0px 0px 32px" + c2);
+    $(".aquaButton--organ").css("background", c2);
+    $(".modalContainer--bassSynth").css("box-shadow", "0px 0px 32px" + c2);
+    $(".aquaButton--bassSynth").css("background", c2);
 
     
     
@@ -262,7 +269,7 @@ $(document).ready(function () {
     let dragStarted = false;
     
     // Enhanced mobile dragging with hold-to-drag
-    $(".modalContainer").not(".modalContainer--waaavesApp, .modalContainer--waaavesMonitor").on('touchstart', function(e) {
+    $(".modalContainer").not(".modalContainer--waaavesApp, .modalContainer--waaavesMonitor, .modalContainer--drumMachine, .modalContainer--organ, .modalContainer--bassSynth").on('touchstart', function(e) {
         const element = this;
         const $element = $(element);
         
@@ -285,7 +292,7 @@ $(document).ready(function () {
         }, 400); // 400ms hold
     });
     
-    $(".modalContainer").not(".modalContainer--waaavesApp, .modalContainer--waaavesMonitor").on('touchmove', function(e) {
+    $(".modalContainer").not(".modalContainer--waaavesApp, .modalContainer--waaavesMonitor, .modalContainer--drumMachine, .modalContainer--organ, .modalContainer--bassSynth").on('touchmove', function(e) {
         const touchCount = e.originalEvent.touches.length;
         
         // Only allow dragging if holding to drag or if already dragging
@@ -298,7 +305,7 @@ $(document).ready(function () {
         }
     });
     
-    $(".modalContainer").not(".modalContainer--waaavesApp, .modalContainer--waaavesMonitor").on('touchend touchcancel', function() {
+    $(".modalContainer").not(".modalContainer--waaavesApp, .modalContainer--waaavesMonitor, .modalContainer--drumMachine, .modalContainer--organ, .modalContainer--bassSynth").on('touchend touchcancel', function() {
         const $element = $(this);
         
         // Clear hold timer
@@ -315,7 +322,7 @@ $(document).ready(function () {
     });
     
     // Prevent text selection during drag on mobile
-    $(".modalContainer").not(".modalContainer--waaavesApp, .modalContainer--waaavesMonitor").on('selectstart', function(e) {
+    $(".modalContainer").not(".modalContainer--waaavesApp, .modalContainer--waaavesMonitor, .modalContainer--drumMachine, .modalContainer--organ, .modalContainer--bassSynth").on('selectstart', function(e) {
         e.preventDefault();
     });
     
