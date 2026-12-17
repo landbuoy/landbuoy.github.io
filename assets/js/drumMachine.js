@@ -123,7 +123,13 @@ $(document).ready(function () {
       if (!ctx) {
         var AC = window.AudioContext || window.webkitAudioContext;
         if (!AC) return false;
-        ctx = new AC();
+        try {
+          ctx = new AC({
+            latencyHint: (Clock && Clock.isLiteAudio && Clock.isLiteAudio()) ? "playback" : "interactive"
+          });
+        } catch (e) {
+          ctx = new AC();
+        }
       }
       if (Bus) Bus.ensure();
       var busIn = Bus && Bus.getInput(MODULE_ID);
@@ -143,7 +149,7 @@ $(document).ready(function () {
         preDrive.gain.value = 0.55;
         var shaper = ctx.createWaveShaper();
         shaper.curve = makeDrumShapeCurve(0);
-        shaper.oversample = "2x";
+        shaper.oversample = (Clock && Clock.oversample) ? Clock.oversample() : "2x";
         var filter = ctx.createBiquadFilter();
         filter.type = "lowpass";
         filter.frequency.value = 18000;

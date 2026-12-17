@@ -10,6 +10,20 @@
     });
   }
 
+  // Auto “lite” DSP on phones so the graph doesn’t underrun; laptop stays full quality.
+  // Override with ?audio=lite or ?audio=full for testing.
+  function detectLiteAudio() {
+    var q = global.location && global.location.search;
+    if (q && /[?&]audio=lite(&|$)/.test(q)) return true;
+    if (q && /[?&]audio=full(&|$)/.test(q)) return false;
+    var nav = global.navigator || {};
+    var coarse = global.matchMedia && global.matchMedia("(pointer: coarse)").matches;
+    var small = Math.min(global.screen.width, global.screen.height) <= 900;
+    return (coarse && small) || /Android.+Mobile|iPhone|iPod/i.test(nav.userAgent || "");
+  }
+
+  var liteAudio = detectLiteAudio();
+
   var ctx = null;
   var timer = null;
   var nextTime = 0;
@@ -22,11 +36,26 @@
     swing: 0,
     playing: false,
 
+    // True on phones (or ?audio=lite): cheaper waveshapers / fewer organ partials / etc.
+    isLiteAudio: function () {
+      return liteAudio;
+    },
+
+    // WaveShaper oversample — "2x" is expensive on mobile CPUs
+    oversample: function () {
+      return liteAudio ? "none" : "2x";
+    },
+
     ensureContext: function () {
       if (!ctx) {
         var AC = global.AudioContext || global.webkitAudioContext;
         if (!AC) return null;
-        ctx = new AC();
+        // playback hint = larger buffer on lite devices (fewer underruns)
+        try {
+          ctx = new AC({ latencyHint: liteAudio ? "playback" : "interactive" });
+        } catch (e) {
+          ctx = new AC();
+        }
       }
       if (ctx.state === "suspended") ctx.resume();
       return ctx;

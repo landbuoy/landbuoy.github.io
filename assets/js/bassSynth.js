@@ -179,7 +179,7 @@ $(document).ready(function () {
       preDrive.gain.value = 0.6;
       shaper = ctx.createWaveShaper();
       shaper.curve = makeDriveCurve();
-      shaper.oversample = "2x";
+      shaper.oversample = (Clock && Clock.oversample) ? Clock.oversample() : "2x";
 
       // cascaded LPs ≈ Moog 24dB ladder slope (Web Audio biquads are 12dB each)
       filter = ctx.createBiquadFilter();

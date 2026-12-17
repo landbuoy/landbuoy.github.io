@@ -61,21 +61,8 @@
     streamDest = ctx.createMediaStreamDestination();
     silent = ctx.createGain();
     silent.gain.value = 0;
-
-    // ScriptProcessor for WAV PCM capture (widely supported; AudioWorklet would need a separate file)
-    var bufSize = 4096;
-    try {
-      captureNode = ctx.createScriptProcessor(bufSize, 1, 1);
-    } catch (e) {
-      captureNode = null;
-    }
-    if (captureNode) {
-      captureNode.onaudioprocess = function (ev) {
-        if (!captureActive || !captureBuffers) return;
-        var input = ev.inputBuffer.getChannelData(0);
-        captureBuffers.push(new Float32Array(input));
-      };
-    }
+    // ScriptProcessor is created only while WAV-recording (see ensureCaptureNode) —
+    // leaving it in the graph costs CPU even when idle, especially on phones.
 
     delayNode = ctx.createDelay(1.5);
     delayNode.delayTime.value = state.delayTimeMs / 1000;
@@ -123,12 +110,37 @@
     masterGain.connect(masterComp);
     masterComp.connect(ctx.destination);
     masterComp.connect(streamDest);
-    if (captureNode) {
-      masterComp.connect(captureNode);
-      captureNode.connect(silent);
-      silent.connect(ctx.destination);
-    }
     return ctx;
+  }
+
+  // Wire ScriptProcessor only for the duration of a WAV capture
+  function ensureCaptureNode() {
+    if (captureNode) return true;
+    if (!ctx || !masterComp) return false;
+    try {
+      captureNode = ctx.createScriptProcessor(4096, 1, 1);
+    } catch (e) {
+      captureNode = null;
+      return false;
+    }
+    captureNode.onaudioprocess = function (ev) {
+      if (!captureActive || !captureBuffers) return;
+      var input = ev.inputBuffer.getChannelData(0);
+      captureBuffers.push(new Float32Array(input));
+    };
+    masterComp.connect(captureNode);
+    captureNode.connect(silent);
+    silent.connect(ctx.destination);
+    return true;
+  }
+
+  function releaseCaptureNode() {
+    if (!captureNode) return;
+    try { masterComp.disconnect(captureNode); } catch (e1) { /* already disconnected */ }
+    try { captureNode.disconnect(); } catch (e2) { /* already disconnected */ }
+    try { silent.disconnect(); } catch (e3) { /* already disconnected */ }
+    captureNode.onaudioprocess = null;
+    captureNode = null;
   }
 
   function applyChannel(id) {
@@ -322,7 +334,7 @@
       format = format === "wav" ? "wav" : "compressed";
 
       if (format === "wav") {
-        if (!captureNode) return { ok: false, error: "WAV capture not available in this browser" };
+        if (!ensureCaptureNode()) return { ok: false, error: "WAV capture not available in this browser" };
         captureBuffers = [];
         captureActive = true;
         return { ok: true, format: "wav" };
@@ -354,6 +366,7 @@
         captureActive = false;
         var samples = mergeFloat32(captureBuffers || []);
         captureBuffers = null;
+        releaseCaptureNode();
         if (!samples.length) {
           cb(null, null);
           return;

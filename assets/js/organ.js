@@ -19,6 +19,8 @@ $(document).ready(function () {
   // Hammond-ish partial ratios (feet-ish): 16' 5-1/3' 8' 4' 2-2/3' 2' 1-3/5' 1'
   var PARTIALS = [0.5, 1.5, 1, 2, 3, 4, 5, 6];
   var DRAWBAR_KEYS = ["db16", "db513", "db8", "db4", "db223", "db2", "db135", "db1"];
+  // Lite (phones): only the four strongest feet — halves oscillator count per note
+  var LITE_PARTIAL_IDX = { 0: 1, 2: 1, 3: 1, 5: 1 };
   var MIDI_LO = 21; // A0
   var MIDI_HI = 108; // C8
   var WINDOW_SEMIS = 24; // two octaves
@@ -191,7 +193,7 @@ $(document).ready(function () {
         preDrive.gain.value = 0.7;
         var shaper = ctx.createWaveShaper();
         shaper.curve = driveCurve;
-        shaper.oversample = "2x";
+        shaper.oversample = (Clock && Clock.oversample) ? Clock.oversample() : "2x";
         var filter = ctx.createBiquadFilter();
         filter.type = "lowpass";
         filter.frequency.value = 5000;
@@ -337,9 +339,11 @@ $(document).ready(function () {
 
     var fundamental = midiToHz(midi);
     var end = when + atk + dec + gate + rel + 0.05;
-    var partialScale = 0.22; // per-drawbar amp before waveshaper
+    var lite = Clock && Clock.isLiteAudio && Clock.isLiteAudio();
+    var partialScale = lite ? 0.32 : 0.22; // slightly louder per partial when fewer are used
     var oscs = [];
     for (var h = 0; h < PARTIALS.length; h++) {
+      if (lite && !LITE_PARTIAL_IDX[h]) continue;
       var db = Math.max(0, Math.min(100, p[DRAWBAR_KEYS[h]])) / 100;
       if (db < 0.01) continue;
       var o = ctx.createOscillator();
@@ -354,8 +358,8 @@ $(document).ready(function () {
       oscs.push(o);
     }
 
-    // Key click into the same pre-drive / shaper path
-    var clickAmt = Math.max(0, Math.min(100, p.click)) / 100;
+    // Key click into the same pre-drive / shaper path (skipped on lite — extra buffer source)
+    var clickAmt = lite ? 0 : Math.max(0, Math.min(100, p.click)) / 100;
     if (clickAmt > 0.01 && clickBuffer) {
       var src = ctx.createBufferSource();
       src.buffer = clickBuffer;
