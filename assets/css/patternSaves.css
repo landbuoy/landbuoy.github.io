@@ -6,6 +6,8 @@
 .modalContainer--organ *,
 .modalContainer--bassSynth,
 .modalContainer--bassSynth *,
+.modalContainer--sampler,
+.modalContainer--sampler *,
 .modalContainer--mixer,
 .modalContainer--mixer * {
   font-family: "MingLiU", serif;
@@ -16,6 +18,7 @@
 .modalContainer--drumMachine,
 .modalContainer--organ,
 .modalContainer--bassSynth,
+.modalContainer--sampler,
 .modalContainer--mixer {
   --lime-text: lime;
   color: var(--lime-text, lime);
@@ -25,10 +28,12 @@
 .modalContainer--drumMachine > .modalHeader,
 .modalContainer--organ > .modalHeader,
 .modalContainer--bassSynth > .modalHeader,
+.modalContainer--sampler > .modalHeader,
 .modalContainer--mixer > .modalHeader,
 .modalContainer--drumMachine > .modalHeader .modalTitle,
 .modalContainer--organ > .modalHeader .modalTitle,
 .modalContainer--bassSynth > .modalHeader .modalTitle,
+.modalContainer--sampler > .modalHeader .modalTitle,
 .modalContainer--mixer > .modalHeader .modalTitle {
   color: var(--lime-text, lime) !important;
 }
@@ -36,30 +41,37 @@
 .modalContainer--drumMachine .modalInnerContainer,
 .modalContainer--organ .modalInnerContainer,
 .modalContainer--bassSynth .modalInnerContainer,
+.modalContainer--sampler .modalInnerContainer,
 .modalContainer--mixer .modalInnerContainer,
 .drumMachine,
 .organ,
 .bassSynth,
+.sampler,
 .mixer,
 .drumMachine button,
 .organ button,
 .bassSynth button,
+.sampler button,
 .mixer button,
 .drumMachine select,
 .organ select,
 .bassSynth select,
+.sampler select,
 .mixer select,
 .drumMachine label,
 .organ label,
 .bassSynth label,
+.sampler label,
 .mixer label,
 .drumMachine input,
 .organ input,
 .bassSynth input,
+.sampler input,
 .mixer input,
 .dm__hint,
 .org__hint,
 .bs__hint,
+.sm__hint,
 .mx__hint {
   color: var(--lime-text, lime);
 }
@@ -71,6 +83,7 @@
 .drumMachine .dm__pad:active,
 .organ .org__btn.is-on,
 .bassSynth .bs__btn.is-on,
+.sampler .sm__btn.is-on,
 .mixer .mx__btn.is-on {
   color: var(--page-bg, #ffffff);
 }

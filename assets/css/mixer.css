@@ -4,8 +4,8 @@
   display: none;
   top: 10%;
   left: 50%;
-  margin-left: -340px;
-  width: 680px;
+  margin-left: -380px;
+  width: 760px;
   height: auto;
   max-height: 90vh;
   box-shadow: 0px 0px 32px var(--morph-start, #ff6347);
@@ -123,6 +123,12 @@
   font-size: 0.78rem;
   line-height: 1.35;
   opacity: 0.9;
+}
+
+.mx__hintInline {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  opacity: 0.75;
 }
 
 @media (max-width: 720px) {

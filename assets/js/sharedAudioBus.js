@@ -1,8 +1,11 @@
-// Shared mixer bus for Drums / Organ / Bass.
-// Modules feed dry + delay-send into named channels; one delay returns to master.
+// Shared mixer bus for Drums / Organ / Bass / Sampler.
+// Modules feed dry + delay/reverb sends into named channels; FX return to master.
 // Master also feeds speakers, a MediaStream tap (video/audio record), and PCM capture (WAV).
+// Record taps: per-channel + "master" (instrument mix excluding the sampler — no feedback).
 (function (global) {
-  var CHANNEL_IDS = ["drums", "organ", "bass"];
+  var CHANNEL_IDS = ["drums", "organ", "bass", "sampler"];
+  var RECORD_SOURCES = ["master", "drums", "organ", "bass"];
+  var REVERB_URL = "assets/js/reverbProcessor.js";
   var listeners = { change: [] };
 
   function emit(evt, payload) {
@@ -12,9 +15,11 @@
   }
 
   var ctx = null;
-  var channels = null; // id → { input, muteGain, volGain, delaySend, dry }
+  var channels = null; // id → { input, muteGain, volGain, delaySend, delayIn, reverbSend, tap }
   var delayNode = null, delayFb = null, delayReturn = null;
+  var reverbIn = null, reverbReturn = null, reverbNode = null, reverbFallback = null;
   var masterSum = null, masterGain = null, masterComp = null;
+  var instrumentBus = null; // drums+organ+bass only (sampler record “master”)
   var streamDest = null;
   var silent = null;
   var captureNode = null;
@@ -28,10 +33,14 @@
     delayTimeMs: 375,
     delayFeedback: 0.32,
     delayReturn: 0.7,
+    reverbSize: 0.55,
+    reverbDamp: 0.4,
+    reverbReturn: 0.35,
     channels: {
-      drums: { mute: true, vol: 0.8, delaySend: 0 },
-      organ: { mute: true, vol: 0.72, delaySend: 0 },
-      bass: { mute: true, vol: 0.8, delaySend: 0 }
+      drums: { mute: true, vol: 0.8, delaySend: 0, reverbSend: 0 },
+      organ: { mute: true, vol: 0.72, delaySend: 0, reverbSend: 0 },
+      bass: { mute: true, vol: 0.8, delaySend: 0, reverbSend: 0 },
+      sampler: { mute: true, vol: 0.85, delaySend: 0, reverbSend: 0 }
     }
   };
 
@@ -49,6 +58,9 @@
 
     masterSum = ctx.createGain();
     masterSum.gain.value = 1;
+    instrumentBus = ctx.createGain();
+    instrumentBus.gain.value = 1;
+    instrumentBus.connect(masterSum);
     masterGain = ctx.createGain();
     masterGain.gain.value = state.masterVol;
     masterComp = ctx.createDynamicsCompressor();
@@ -75,6 +87,14 @@
     delayNode.connect(delayFb);
     delayFb.connect(delayNode);
 
+    // Reverb send bus → worklet (or fallback) → return
+    reverbIn = ctx.createGain();
+    reverbIn.gain.value = 1;
+    reverbReturn = ctx.createGain();
+    reverbReturn.gain.value = state.reverbReturn;
+    reverbReturn.connect(masterSum);
+    initReverb();
+
     channels = {};
     CHANNEL_IDS.forEach(function (id) {
       var st = state.channels[id];
@@ -84,25 +104,43 @@
       muteGain.gain.value = st.mute ? 0 : 1;
       var volGain = ctx.createGain();
       volGain.gain.value = st.vol;
-      // delayIn: per-voice module sends plug here; delaySend is the mixer track send level
+      // delayIn: per-voice module sends; delayMute follows mixer Mute; delaySend = send amount
       var delayIn = ctx.createGain();
       delayIn.gain.value = 1;
+      var delayMute = ctx.createGain();
+      delayMute.gain.value = st.mute ? 0 : 1;
       var delaySend = ctx.createGain();
       delaySend.gain.value = st.delaySend;
+      var reverbSend = ctx.createGain();
+      reverbSend.gain.value = st.reverbSend || 0;
+      // Record tap only — never routed to speakers (sampler connects briefly while Rec is on)
+      var tap = ctx.createGain();
+      tap.gain.value = 1;
 
       input.connect(muteGain);
       muteGain.connect(volGain);
-      volGain.connect(masterSum);
-      volGain.connect(delaySend); // track delay send from dry
-      delayIn.connect(delaySend); // voice/track sends from modules
+      // Pre-mute tap so a mixer-muted module can still be sampled when Rec is armed
+      input.connect(tap);
+      // Sampler stays off the instrument bus so “record master” never feeds back into itself
+      if (id === "sampler") volGain.connect(masterSum);
+      else volGain.connect(instrumentBus);
+      // Dry send (post-mute) + module delay sends (also gated by Mute)
+      volGain.connect(delaySend);
+      delayIn.connect(delayMute);
+      delayMute.connect(delaySend);
       delaySend.connect(delayNode);
+      volGain.connect(reverbSend);
+      reverbSend.connect(reverbIn);
 
       channels[id] = {
         input: input,
         muteGain: muteGain,
         volGain: volGain,
         delayIn: delayIn,
-        delaySend: delaySend
+        delayMute: delayMute,
+        delaySend: delaySend,
+        reverbSend: reverbSend,
+        tap: tap
       };
     });
 
@@ -111,6 +149,78 @@
     masterComp.connect(ctx.destination);
     masterComp.connect(streamDest);
     return ctx;
+  }
+
+  // 2-tap feedback delay if AudioWorklet is missing / fails to load
+  function connectReverbFallback() {
+    if (reverbFallback || !reverbIn) return;
+    var d1 = ctx.createDelay(1.0);
+    d1.delayTime.value = 0.037;
+    var d2 = ctx.createDelay(1.0);
+    d2.delayTime.value = 0.053;
+    var fb = ctx.createGain();
+    fb.gain.value = 0.45;
+    var lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = 4500;
+    var mix = ctx.createGain();
+    mix.gain.value = 0.7;
+    reverbIn.connect(lp);
+    lp.connect(d1);
+    lp.connect(d2);
+    d1.connect(mix);
+    d2.connect(mix);
+    mix.connect(fb);
+    fb.connect(lp);
+    mix.connect(reverbReturn);
+    reverbFallback = { d1: d1, d2: d2, fb: fb, lp: lp, mix: mix };
+  }
+
+  function disconnectReverbFallback() {
+    if (!reverbFallback) return;
+    try { reverbIn.disconnect(); } catch (e1) { /* ok */ }
+    try { reverbFallback.mix.disconnect(); } catch (e2) { /* ok */ }
+    reverbFallback = null;
+    // re-attach channel sends already go to reverbIn; reconnect worklet below
+  }
+
+  function postReverbParams() {
+    if (!reverbNode) return;
+    reverbNode.port.postMessage({
+      type: "params",
+      size: state.reverbSize,
+      damp: state.reverbDamp
+    });
+  }
+
+  function initReverb() {
+    var ClockApi = Clock();
+    var lite = ClockApi && ClockApi.isLiteAudio && ClockApi.isLiteAudio();
+    if (!ctx.audioWorklet) {
+      connectReverbFallback();
+      return;
+    }
+    ctx.audioWorklet
+      .addModule(REVERB_URL)
+      .then(function () {
+        reverbNode = new AudioWorkletNode(ctx, "landbuoy-reverb", {
+          numberOfInputs: 1,
+          numberOfOutputs: 1,
+          outputChannelCount: [1],
+          processorOptions: { lite: lite }
+        });
+        if (reverbFallback) {
+          disconnectReverbFallback();
+          // channel reverbSends still connect to reverbIn from ensure()
+        }
+        reverbIn.connect(reverbNode);
+        reverbNode.connect(reverbReturn);
+        postReverbParams();
+      })
+      .catch(function (err) {
+        console.warn("[bus] reverb worklet failed, using fallback", err);
+        connectReverbFallback();
+      });
   }
 
   // Wire ScriptProcessor only for the duration of a WAV capture
@@ -124,6 +234,8 @@
       return false;
     }
     captureNode.onaudioprocess = function (ev) {
+      var out = ev.outputBuffer.getChannelData(0);
+      for (var oi = 0; oi < out.length; oi++) out[oi] = 0;
       if (!captureActive || !captureBuffers) return;
       var input = ev.inputBuffer.getChannelData(0);
       captureBuffers.push(new Float32Array(input));
@@ -148,9 +260,14 @@
     var st = state.channels[id];
     var ch = channels[id];
     var t = ctx.currentTime;
-    ch.muteGain.gain.setTargetAtTime(st.mute ? 0 : 1, t, 0.01);
+    var muteOpen = st.mute ? 0 : 1;
+    ch.muteGain.gain.setTargetAtTime(muteOpen, t, 0.01);
+    if (ch.delayMute) ch.delayMute.gain.setTargetAtTime(muteOpen, t, 0.01);
     ch.volGain.gain.setTargetAtTime(Math.max(0, Math.min(1, st.vol)), t, 0.01);
     ch.delaySend.gain.setTargetAtTime(Math.max(0, Math.min(1, st.delaySend)), t, 0.01);
+    if (ch.reverbSend) {
+      ch.reverbSend.gain.setTargetAtTime(Math.max(0, Math.min(1, st.reverbSend || 0)), t, 0.01);
+    }
   }
 
   function applyMaster() {
@@ -164,6 +281,22 @@
     delayNode.delayTime.setTargetAtTime(Math.max(0.01, state.delayTimeMs / 1000), t, 0.02);
     delayFb.gain.setTargetAtTime(Math.max(0, Math.min(0.95, state.delayFeedback)), t, 0.02);
     delayReturn.gain.setTargetAtTime(Math.max(0, Math.min(1, state.delayReturn)), t, 0.02);
+  }
+
+  function applyReverb() {
+    if (reverbReturn) {
+      reverbReturn.gain.setTargetAtTime(Math.max(0, Math.min(1, state.reverbReturn)), ctx.currentTime, 0.02);
+    }
+    postReverbParams();
+    // Fallback: map size/damp onto delay times / LP roughly
+    if (reverbFallback) {
+      var t = ctx.currentTime;
+      var scale = 0.55 + state.reverbSize * 1.3;
+      reverbFallback.d1.delayTime.setTargetAtTime(0.0297 * scale, t, 0.05);
+      reverbFallback.d2.delayTime.setTargetAtTime(0.0437 * scale, t, 0.05);
+      var hz = 12000 * Math.pow(0.15, state.reverbDamp);
+      reverbFallback.lp.frequency.setTargetAtTime(Math.max(400, hz), t, 0.05);
+    }
   }
 
   function mergeFloat32(chunks) {
@@ -229,6 +362,7 @@
 
   var Bus = {
     CHANNEL_IDS: CHANNEL_IDS.slice(),
+    RECORD_SOURCES: RECORD_SOURCES.slice(),
 
     ensure: function () {
       return ensure();
@@ -244,6 +378,14 @@
     getDelayInput: function (id) {
       if (!ensure() || !channels[id]) return null;
       return channels[id].delayIn;
+    },
+
+    // Sampler / capture: "master" = drums+organ+bass mix (no sampler). Else a channel tap.
+    getRecordTap: function (id) {
+      if (!ensure()) return null;
+      if (id === "master") return instrumentBus;
+      if (channels[id] && channels[id].tap) return channels[id].tap;
+      return null;
     },
 
     getState: function () {
@@ -283,6 +425,14 @@
       emit("change", { key: "delaySend", id: id, state: this.getState() });
     },
 
+    setReverbSend: function (id, amount) {
+      if (!state.channels[id]) return;
+      state.channels[id].reverbSend = Math.max(0, Math.min(1, amount));
+      ensure();
+      applyChannel(id);
+      emit("change", { key: "reverbSend", id: id, state: this.getState() });
+    },
+
     setMasterVol: function (vol) {
       state.masterVol = Math.max(0, Math.min(1, vol));
       ensure();
@@ -309,6 +459,27 @@
       ensure();
       applyDelay();
       emit("change", { key: "delayReturn", state: this.getState() });
+    },
+
+    setReverbSize: function (v) {
+      state.reverbSize = Math.max(0, Math.min(1, v));
+      ensure();
+      applyReverb();
+      emit("change", { key: "reverbSize", state: this.getState() });
+    },
+
+    setReverbDamp: function (v) {
+      state.reverbDamp = Math.max(0, Math.min(1, v));
+      ensure();
+      applyReverb();
+      emit("change", { key: "reverbDamp", state: this.getState() });
+    },
+
+    setReverbReturn: function (amt) {
+      state.reverbReturn = Math.max(0, Math.min(1, amt));
+      ensure();
+      applyReverb();
+      emit("change", { key: "reverbReturn", state: this.getState() });
     },
 
     // Live audio MediaStreamTrack for muxing into canvas captureStream

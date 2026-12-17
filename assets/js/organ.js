@@ -1,6 +1,6 @@
-// Organ: additive polyphonic synth (4 voices), Volca/Elektron-style step sequencer
-// with p-locks, per-voice VCF/VCA + mixer/delay, synced via LandBuoyClock
-// with the drum machine / bass (main-clock checkbox).
+// Organ: additive polyphonic synth (4 voices) via AudioWorklet (organProcessor.js),
+// Volca/Elektron-style step sequencer with p-locks, per-voice mixer/delay,
+// synced via LandBuoyClock with the drum machine / bass (main-clock checkbox).
 $(document).ready(function () {
   var $modal = $(".modalContainer--organ");
   var $root = $modal.find(".organ");
@@ -16,11 +16,9 @@ $(document).ready(function () {
   var VOICE_COUNT = 4;
   var NOTE_NAMES_SHARP = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
   var NOTE_NAMES_FLAT = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
-  // Hammond-ish partial ratios (feet-ish): 16' 5-1/3' 8' 4' 2-2/3' 2' 1-3/5' 1'
-  var PARTIALS = [0.5, 1.5, 1, 2, 3, 4, 5, 6];
+  // Drawbar keys (DSP ratios live in organProcessor.js AudioWorklet)
   var DRAWBAR_KEYS = ["db16", "db513", "db8", "db4", "db223", "db2", "db135", "db1"];
-  // Lite (phones): only the four strongest feet — halves oscillator count per note
-  var LITE_PARTIAL_IDX = { 0: 1, 2: 1, 3: 1, 5: 1 };
+  var WORKLET_URL = "assets/js/organProcessor.js";
   var MIDI_LO = 21; // A0
   var MIDI_HI = 108; // C8
   var WINDOW_SEMIS = 24; // two octaves
@@ -45,12 +43,8 @@ $(document).ready(function () {
     var names = keySig < 0 ? NOTE_NAMES_FLAT : NOTE_NAMES_SHARP;
     return names[((midi % 12) + 12) % 12] + (Math.floor(midi / 12) - 1);
   }
-  function midiToHz(m) {
-    return 440 * Math.pow(2, (m - 69) / 12);
-  }
-
   // ---- param defs (0–100 unless noted). Note is set from the keyboard, not a slider. ----
-  // Tone: 8 Hammond drawbars → soft-clip waveshaper (Drive) → LPF. Click = key-click noise.
+  // Tone: 8 Hammond drawbars → soft-clip drive → LPF (DSP in AudioWorklet). Click = key-click.
   var PARAM_DEFS = {
     note: { min: MIDI_LO, max: MIDI_HI, def: 60, label: "Note" },
     db16: { min: 0, max: 100, def: 85, label: "16′" },
@@ -136,110 +130,12 @@ $(document).ready(function () {
   var keySig = 0; // -6..+6 accidentals (major keys on the circle of fifths)
   var keyboardBottom = 48; // lowest MIDI of the two-octave window (A0..C8)
 
-  // ---- audio ----
+  // ---- audio (AudioWorklet DSP + thin per-voice vol/delay Gains into the bus) ----
   var ctx = null, master = null;
-  var lfo = null, lfoGain = null;
-  var clickBuffer = null;
-  var channels = null; // per voice: preDrive, shaper, filter, vca, vol, delaySend, voiceLfo
-  // Per-voice mono note state — re-triggers choke the previous note so melodies can change pitch
-  var activeNotes = [null, null, null, null];
-
-  function makeDriveCurve() {
-    // Fixed soft-clip curve; Drive knob changes pre-gain into this shaper.
-    var n = 2048;
-    var curve = new Float32Array(n);
-    var k = 18;
-    for (var i = 0; i < n; i++) {
-      var x = (i * 2) / n - 1;
-      curve[i] = ((1 + k) * x) / (1 + k * Math.abs(x));
-    }
-    return curve;
-  }
-
-  function ensureAudio() {
-    if (!Clock) return false;
-    if (!ctx) {
-      ctx = Clock.getContext();
-      if (!ctx) return false;
-      if (Bus) Bus.ensure();
-      var busIn = Bus && Bus.getInput(MODULE_ID);
-      var busDelay = Bus && Bus.getDelayInput(MODULE_ID);
-
-      master = ctx.createGain();
-      master.gain.value = 1;
-      if (busIn) master.connect(busIn);
-      else master.connect(ctx.destination);
-
-      lfo = ctx.createOscillator();
-      lfo.type = "triangle";
-      lfo.frequency.value = 0.2 + (lfoRate / 100) * 8;
-      lfoGain = ctx.createGain();
-      lfoGain.gain.value = 0; // per-voice connects with its own amount
-      lfo.connect(lfoGain);
-      lfo.start();
-
-      // short noise for key-click
-      var clickLen = Math.floor(ctx.sampleRate * 0.04);
-      clickBuffer = ctx.createBuffer(1, clickLen, ctx.sampleRate);
-      var clickData = clickBuffer.getChannelData(0);
-      for (var n = 0; n < clickLen; n++) {
-        clickData[n] = (Math.random() * 2 - 1) * Math.pow(1 - n / clickLen, 2.2);
-      }
-
-      var driveCurve = makeDriveCurve();
-      channels = [];
-      for (var i = 0; i < VOICE_COUNT; i++) {
-        var preDrive = ctx.createGain();
-        preDrive.gain.value = 0.7;
-        var shaper = ctx.createWaveShaper();
-        shaper.curve = driveCurve;
-        shaper.oversample = (Clock && Clock.oversample) ? Clock.oversample() : "2x";
-        var filter = ctx.createBiquadFilter();
-        filter.type = "lowpass";
-        filter.frequency.value = 5000;
-        filter.Q.value = 1;
-        var vca = ctx.createGain();
-        vca.gain.value = 0;
-        var vol = ctx.createGain();
-        vol.gain.value = 0.72;
-        var delaySend = ctx.createGain();
-        delaySend.gain.value = 0.1;
-        var voiceLfo = ctx.createGain();
-        voiceLfo.gain.value = 0;
-        lfo.connect(voiceLfo);
-        voiceLfo.connect(filter.frequency);
-
-        // partials / click → preDrive → waveshaper → VCF → VCA → vol → bus
-        preDrive.connect(shaper);
-        shaper.connect(filter);
-        filter.connect(vca);
-        vca.connect(vol);
-        vol.connect(master);
-        vol.connect(delaySend);
-        if (busDelay) delaySend.connect(busDelay);
-
-        channels.push({
-          preDrive: preDrive,
-          shaper: shaper,
-          filter: filter,
-          vca: vca,
-          vol: vol,
-          delaySend: delaySend,
-          voiceLfo: voiceLfo
-        });
-      }
-      applyAllMixer(ctx.currentTime);
-    }
-    if (ctx.state === "suspended") ctx.resume();
-    return true;
-  }
-
-  function filterHz(v) {
-    return 80 * Math.pow(120, Math.max(0, Math.min(100, v)) / 100);
-  }
-  function msFrom(v, minMs, maxMs) {
-    return (minMs + (Math.max(0, Math.min(100, v)) / 100) * (maxMs - minMs)) / 1000;
-  }
+  var channels = null; // per voice: vol, delaySend
+  var organNode = null;
+  var workletLoading = null;
+  var workletFailed = false;
 
   function resolvedParams(voice, step) {
     var base = voiceParams[voice];
@@ -252,25 +148,88 @@ $(document).ready(function () {
     return out;
   }
 
+  function postOrgan(msg) {
+    if (organNode) organNode.port.postMessage(msg);
+  }
+
+  function connectWorklet(busDelay) {
+    var lite = Clock && Clock.isLiteAudio && Clock.isLiteAudio();
+    organNode = new AudioWorkletNode(ctx, "landbuoy-organ", {
+      numberOfInputs: 0,
+      numberOfOutputs: VOICE_COUNT,
+      outputChannelCount: [1, 1, 1, 1],
+      processorOptions: { lite: lite, lfoRate: lfoRate }
+    });
+    channels = [];
+    for (var i = 0; i < VOICE_COUNT; i++) {
+      var vol = ctx.createGain();
+      vol.gain.value = 0.72;
+      var delaySend = ctx.createGain();
+      delaySend.gain.value = 0.1;
+      organNode.connect(vol, i);
+      vol.connect(master);
+      vol.connect(delaySend);
+      if (busDelay) delaySend.connect(busDelay);
+      channels.push({ vol: vol, delaySend: delaySend });
+    }
+    applyAllMixer(ctx.currentTime);
+  }
+
+  function ensureAudio() {
+    if (!Clock) return false;
+    if (workletFailed) return false;
+    if (!ctx) {
+      ctx = Clock.getContext();
+      if (!ctx) return false;
+      if (!ctx.audioWorklet) {
+        workletFailed = true;
+        console.warn("[organ] AudioWorklet not supported in this browser");
+        return false;
+      }
+      if (Bus) Bus.ensure();
+      var busIn = Bus && Bus.getInput(MODULE_ID);
+      var busDelay = Bus && Bus.getDelayInput(MODULE_ID);
+
+      master = ctx.createGain();
+      master.gain.value = 1;
+      if (busIn) master.connect(busIn);
+      else master.connect(ctx.destination);
+
+      workletLoading = ctx.audioWorklet
+        .addModule(WORKLET_URL)
+        .then(function () {
+          connectWorklet(busDelay);
+          workletLoading = null;
+        })
+        .catch(function (err) {
+          workletFailed = true;
+          workletLoading = null;
+          console.warn("[organ] worklet load failed", err);
+        });
+    }
+    if (ctx.state === "suspended") ctx.resume();
+    return !!organNode;
+  }
+
   function applyMixerVoice(voice, p, when) {
+    if (!channels || !channels[voice]) return;
     var ch = channels[voice];
     var t = when != null ? when : ctx.currentTime;
     var muted = voiceMute[voice] || p.mute >= 0.5;
     ch.vol.gain.setValueAtTime(muted ? 0 : p.vol / 100, t);
     ch.delaySend.gain.setValueAtTime(p.delay / 100 * 0.65, t);
-    ch.filter.Q.setValueAtTime(0.5 + (p.res / 100) * 14, t);
-    // Drive = how hard the additive sum hits the soft-clip waveshaper
-    var driveAmt = Math.max(0, Math.min(100, p.drive)) / 100;
-    ch.preDrive.gain.setValueAtTime(0.4 + driveAmt * 3.2, t);
-    var baseCut = filterHz(p.cutoff);
-    // LFO amount into filter (env path sets absolute ramps on trigger)
-    if (p.vcfSrc < 0.5) {
-      ch.voiceLfo.gain.setValueAtTime((p.vcfMod / 100) * baseCut * 0.85, t);
-      ch.filter.frequency.setValueAtTime(baseCut, t);
-    } else {
-      ch.voiceLfo.gain.setValueAtTime(0, t);
-      ch.filter.frequency.setValueAtTime(baseCut, t);
-    }
+    // Drive / VCF continuous params live in the worklet
+    postOrgan({
+      type: "voiceParams",
+      voice: voice,
+      p: {
+        drive: p.drive,
+        cutoff: p.cutoff,
+        res: p.res,
+        vcfMod: p.vcfMod,
+        vcfSrc: p.vcfSrc
+      }
+    });
   }
 
   function applyAllMixer(when) {
@@ -279,101 +238,25 @@ $(document).ready(function () {
     }
   }
 
-  // Additive organ → waveshaper → VCF → VCA (mono per voice — choke on re-trigger)
-  function chokeVoice(voice, when) {
-    var prev = activeNotes[voice];
-    if (!prev) return;
-    try {
-      if (prev.mix) {
-        prev.mix.gain.cancelScheduledValues(when);
-        prev.mix.gain.setValueAtTime(Math.max(0.0001, prev.mix.gain.value), when);
-        prev.mix.gain.exponentialRampToValueAtTime(0.0001, when + 0.012);
-      }
-      if (prev.oscs) {
-        for (var i = 0; i < prev.oscs.length; i++) {
-          try { prev.oscs[i].stop(when + 0.025); } catch (e1) { /* already stopped */ }
-        }
-      }
-    } catch (e) { /* already stopped */ }
-    activeNotes[voice] = null;
-  }
-
   function triggerOrganNote(voice, midi, when, p) {
-    if (!channels || voiceMute[voice] || p.mute >= 0.5) return;
-    var ch = channels[voice];
-    var atk = msFrom(p.attack, 5, 800);
-    var dec = msFrom(p.decay, 40, 1600);
-    var sus = Math.max(0.0001, p.sustain / 100);
-    // Gate tracks step length so notes fit the grid (was a fixed 0.35–0.9s hang)
-    var stepDur = (Clock && Clock.stepDur) ? Clock.stepDur() : 0.25;
-    var gate = Math.max(0.03, stepDur * (0.35 + (p.sustain / 100) * 0.55));
-    var rel = msFrom(p.release, 20, 2500);
-    var peak = 0.48;
-
+    if (!organNode || voiceMute[voice] || p.mute >= 0.5) return;
     applyMixerVoice(voice, p, when);
-    chokeVoice(voice, when);
-
-    var baseCut = filterHz(p.cutoff);
-    if (p.vcfSrc >= 0.5) {
-      // envelope → VCF
-      var peakF = Math.min(18000, baseCut * (1 + (p.vcfMod / 100) * 5));
-      ch.filter.frequency.cancelScheduledValues(when);
-      ch.filter.frequency.setValueAtTime(baseCut * 0.5, when);
-      ch.filter.frequency.linearRampToValueAtTime(peakF, when + atk);
-      ch.filter.frequency.exponentialRampToValueAtTime(Math.max(80, baseCut), when + atk + dec);
-    }
-
-    // VCA ADSR (sustain held for ~one step, then release)
-    var g = ch.vca;
-    g.gain.cancelScheduledValues(when);
-    g.gain.setValueAtTime(0.0001, when);
-    g.gain.linearRampToValueAtTime(peak, when + Math.max(0.005, atk));
-    g.gain.linearRampToValueAtTime(peak * sus, when + atk + dec);
-    g.gain.setValueAtTime(peak * sus, when + atk + dec + gate);
-    g.gain.exponentialRampToValueAtTime(0.0001, when + atk + dec + gate + rel);
-
-    // Per-note mix so choke can silence previous partials without killing the new note
-    var mix = ctx.createGain();
-    mix.gain.value = 1;
-    mix.connect(ch.preDrive);
-
-    var fundamental = midiToHz(midi);
-    var end = when + atk + dec + gate + rel + 0.05;
-    var lite = Clock && Clock.isLiteAudio && Clock.isLiteAudio();
-    var partialScale = lite ? 0.32 : 0.22; // slightly louder per partial when fewer are used
-    var oscs = [];
-    for (var h = 0; h < PARTIALS.length; h++) {
-      if (lite && !LITE_PARTIAL_IDX[h]) continue;
-      var db = Math.max(0, Math.min(100, p[DRAWBAR_KEYS[h]])) / 100;
-      if (db < 0.01) continue;
-      var o = ctx.createOscillator();
-      o.type = "sine";
-      o.frequency.setValueAtTime(fundamental * PARTIALS[h], when);
-      var hg = ctx.createGain();
-      hg.gain.value = db * partialScale;
-      o.connect(hg);
-      hg.connect(mix);
-      o.start(when);
-      o.stop(end);
-      oscs.push(o);
-    }
-
-    // Key click into the same pre-drive / shaper path (skipped on lite — extra buffer source)
-    var clickAmt = lite ? 0 : Math.max(0, Math.min(100, p.click)) / 100;
-    if (clickAmt > 0.01 && clickBuffer) {
-      var src = ctx.createBufferSource();
-      src.buffer = clickBuffer;
-      var cg = ctx.createGain();
-      cg.gain.setValueAtTime(clickAmt * 0.45, when);
-      cg.gain.exponentialRampToValueAtTime(0.0001, when + 0.028);
-      src.connect(cg);
-      cg.connect(mix);
-      src.start(when);
-      src.stop(when + 0.05);
-      oscs.push(src);
-    }
-
-    activeNotes[voice] = { mix: mix, oscs: oscs };
+    // New note is scheduled in the worklet; previous note keeps sounding until `when`
+    // (important with clock lookahead), then startNote replaces it (mono choke).
+    postOrgan({
+      type: "note",
+      voice: voice,
+      midi: midi,
+      when: when,
+      stepDur: (Clock && Clock.stepDur) ? Clock.stepDur() : 0.25,
+      p: {
+        db16: p.db16, db513: p.db513, db8: p.db8, db4: p.db4,
+        db223: p.db223, db2: p.db2, db135: p.db135, db1: p.db1,
+        drive: p.drive, click: p.click,
+        cutoff: p.cutoff, res: p.res, vcfMod: p.vcfMod, vcfSrc: p.vcfSrc,
+        attack: p.attack, decay: p.decay, sustain: p.sustain, release: p.release
+      }
+    });
   }
 
   function playVoice(voice, when, step) {
@@ -481,7 +364,7 @@ $(document).ready(function () {
     if (typeof s.lfoRate === "number") {
       lfoRate = Math.max(0, Math.min(100, s.lfoRate | 0));
       $root.find(".org__lfoRate").val(lfoRate);
-      if (lfo) lfo.frequency.setTargetAtTime(0.2 + (lfoRate / 100) * 8, ctx.currentTime, 0.05);
+      postOrgan({ type: "config", lfoRate: lfoRate });
     }
     page = 0;
     selectedStep = -1;
@@ -803,7 +686,20 @@ $(document).ready(function () {
 
   $root.on("click", ".org__randomStepLocks", function () {
     if (selectedStep < 0) return;
-    var lock = randomOrganLock(true);
+    // Previous pitch for this voice: last trig before this step, else voice default
+    var prevMidi = voiceParams[selectedVoice].note;
+    for (var ps = selectedStep - 1; ps >= 0; ps--) {
+      if (pattern[selectedVoice][ps]) {
+        prevMidi = resolvedParams(selectedVoice, ps).note;
+        break;
+      }
+    }
+    var peers = [];
+    for (var pv = 0; pv < VOICE_COUNT; pv++) {
+      if (pv === selectedVoice) continue;
+      if (pattern[pv][selectedStep]) peers.push(resolvedParams(pv, selectedStep).note);
+    }
+    var lock = randomOrganLock(true, selectedVoice, prevMidi, peers, null);
     if (!lock) return;
     locks[selectedVoice][selectedStep] = lock;
     pattern[selectedVoice][selectedStep] = true;
@@ -863,20 +759,158 @@ $(document).ready(function () {
   function randInt(min, max) {
     return min + Math.floor(Math.random() * (max - min + 1));
   }
+
+  // Tessitura per voice for random melodies (wider than the on-screen 2-octave keyboard).
+  // Rough keyboard-counterpoint / WTC SATB spread — display range is unchanged.
+  var VOICE_TESSITURA = [
+    { lo: 60, hi: 84 }, // V1 high
+    { lo: 53, hi: 76 }, // V2
+    { lo: 45, hi: 67 }, // V3
+    { lo: 33, hi: 55 }  // V4 low / bass
+  ];
+
+  function scaleNotesInRange(lo, hi) {
+    var pcs = pitchClassesInKey(keySig);
+    var out = [];
+    for (var m = lo; m <= hi; m++) {
+      if (pcs.indexOf(((m % 12) + 12) % 12) !== -1) out.push(m);
+    }
+    return out;
+  }
+
+  function nearestScaleIndex(pool, midi) {
+    if (!pool.length) return 0;
+    var best = 0;
+    var bestD = 999;
+    for (var i = 0; i < pool.length; i++) {
+      var d = Math.abs(pool[i] - midi);
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    }
+    return best;
+  }
+
+  function intervalClass(a, b) {
+    return Math.abs(a - b) % 12;
+  }
+
+  // Prefer imperfect consonances; allow P5 / P8; soft-penalize dissonance (WTC-ish keyboard CP).
+  function consonanceScore(midi, peers) {
+    if (!peers || !peers.length) return 0;
+    var score = 0;
+    for (var i = 0; i < peers.length; i++) {
+      var iv = intervalClass(midi, peers[i]);
+      if (iv === 3 || iv === 4 || iv === 8 || iv === 9) score += 3; // 3rds / 6ths
+      else if (iv === 7 || iv === 5) score += 1; // P5 / P4
+      else if (iv === 0) score -= 4; // unison
+      else if (iv === 1 || iv === 2 || iv === 6 || iv === 10 || iv === 11) score -= 3; // diss.
+    }
+    return score;
+  }
+
+  // Melodic note for a voice: stepwise bias, tessitura, gentle counterpoint vs peers.
+  function pickMelodicNote(voice, prevMidi, peers, prevPeerMidi) {
+    var tess = VOICE_TESSITURA[voice] || VOICE_TESSITURA[0];
+    var pool = scaleNotesInRange(tess.lo, tess.hi);
+    if (!pool.length) {
+      pool = scaleNotesInRange(36, 84);
+    }
+    if (!pool.length) return 60;
+
+    // Opening / no previous: land on tonic, 3rd, or 5th near mid-range
+    if (prevMidi == null || isNaN(prevMidi)) {
+      var pcs = pitchClassesInKey(keySig);
+      var mid = (tess.lo + tess.hi) / 2;
+      var chordPc = [pcs[0], pcs[2], pcs[4]]; // I–III–V
+      var open = [];
+      for (var oi = 0; oi < pool.length; oi++) {
+        var pc = ((pool[oi] % 12) + 12) % 12;
+        if (chordPc.indexOf(pc) !== -1) open.push(pool[oi]);
+      }
+      var openPool = open.length ? open : pool;
+      openPool.sort(function (a, b) {
+        return Math.abs(a - mid) - Math.abs(b - mid);
+      });
+      var pick = openPool[Math.min(openPool.length - 1, randInt(0, Math.min(4, openPool.length - 1)))];
+      // Prefer consonant with peers if already placed
+      if (peers && peers.length) {
+        var best = pick;
+        var bestS = consonanceScore(pick, peers);
+        for (var t = 0; t < 8; t++) {
+          var cand = openPool[randInt(0, openPool.length - 1)];
+          var sc = consonanceScore(cand, peers);
+          if (sc > bestS) {
+            bestS = sc;
+            best = cand;
+          }
+        }
+        return best;
+      }
+      return pick;
+    }
+
+    var idx = nearestScaleIndex(pool, prevMidi);
+    // Weighted scale-degree steps: mostly conjunct, occasional leap (then often smaller next time)
+    var steps = [
+      { d: -1, w: 22 }, { d: 1, w: 22 },
+      { d: -2, w: 14 }, { d: 2, w: 14 },
+      { d: -3, w: 6 }, { d: 3, w: 6 },
+      { d: -4, w: 3 }, { d: 4, w: 3 },
+      { d: -5, w: 2 }, { d: 5, w: 2 },
+      { d: 0, w: 2 },
+      { d: -7, w: 1 }, { d: 7, w: 1 }
+    ];
+    var totalW = 0;
+    var scored = [];
+    for (var si = 0; si < steps.length; si++) {
+      var ni = idx + steps[si].d;
+      if (ni < 0 || ni >= pool.length) continue;
+      var note = pool[ni];
+      var w = steps[si].w;
+      w += consonanceScore(note, peers);
+      // Mild contrary / oblique motion vs previous peer leap direction
+      if (prevPeerMidi != null && peers && peers.length) {
+        var peerNow = peers[peers.length - 1];
+        var peerDelta = peerNow - prevPeerMidi;
+        var myDelta = note - prevMidi;
+        if (peerDelta * myDelta < 0) w += 3; // contrary
+        else if (myDelta === 0 && peerDelta !== 0) w += 1; // oblique
+        else if (peerDelta * myDelta > 0 && Math.abs(myDelta) >= 4 && Math.abs(peerDelta) >= 4) w -= 3; // parallel leaps
+      }
+      // Soft edge avoidance
+      if (ni <= 1 || ni >= pool.length - 2) w -= 1;
+      if (w < 1) w = 1;
+      scored.push({ note: note, w: w });
+      totalW += w;
+    }
+    if (!scored.length) return pool[idx];
+    var r = Math.random() * totalW;
+    for (var j = 0; j < scored.length; j++) {
+      r -= scored[j].w;
+      if (r <= 0) return scored[j].note;
+    }
+    return scored[scored.length - 1].note;
+  }
+
+  // Keyboard-window pick kept for UI-adjacent fallbacks only
   function pickScaleNote() {
     var pool = notesInKeyboardWindow();
-    if (!pool.length) {
-      // fall back to any scale tone near middle C if the window is empty
-      var pcs = pitchClassesInKey(keySig);
-      var m = 60;
-      while (pcs.indexOf(((m % 12) + 12) % 12) === -1) m++;
-      return m;
-    }
+    if (!pool.length) return pickMelodicNote(0, 60, null, null);
     return pool[Math.floor(Math.random() * pool.length)];
   }
-  function randomOrganLock(includeNote) {
+
+  function randomOrganLock(includeNote, voice, prevMidi, peers, prevPeerMidi) {
     var lock = {};
-    if (includeNote) lock.note = pickScaleNote();
+    if (includeNote) {
+      lock.note = pickMelodicNote(
+        voice != null ? voice : selectedVoice,
+        prevMidi,
+        peers || null,
+        prevPeerMidi
+      );
+    }
     LOCKABLE_KEYS.forEach(function (k) {
       if (k === "mute") {
         if (Math.random() < 0.06) lock.mute = 1;
@@ -914,21 +948,57 @@ $(document).ready(function () {
 
   $root.on("click", ".org__random", function () {
     var n = totalSteps();
-    for (var i = 0; i < VOICE_COUNT; i++) {
-      voiceParams[i].note = pickScaleNote();
-      // mild random defaults for the voice
+    // 1) Voice defaults in tessitura (I/III/V), bass → high so peers can stack
+    var openPeers = [];
+    for (var i = VOICE_COUNT - 1; i >= 0; i--) {
+      voiceParams[i].note = pickMelodicNote(i, null, openPeers.slice(), null);
+      openPeers.push(voiceParams[i].note);
       LOCKABLE_KEYS.forEach(function (k) {
         if (k === "mute" || k === "vcfSrc") return;
         if (Math.random() < 0.35) {
           voiceParams[i][k] = randInt(PARAM_DEFS[k].min, PARAM_DEFS[k].max);
         }
       });
-      for (var s = 0; s < n; s++) {
-        pattern[i][s] = Math.random() < 0.22;
-        locks[i][s] = pattern[i][s] && Math.random() < 0.65 ? randomOrganLock(true) : null;
+    }
+    // 2) Trigs first (shared grid density)
+    for (var v0 = 0; v0 < VOICE_COUNT; v0++) {
+      for (var s0 = 0; s0 < n; s0++) {
+        pattern[v0][s0] = Math.random() < 0.22;
+        locks[v0][s0] = null;
       }
-      pattern[i][0] = true;
-      if (!locks[i][0]) locks[i][0] = randomOrganLock(true);
+      pattern[v0][0] = true;
+    }
+    // 3) Melodic lines + light vertical CP — bass → soprano each step
+    var lastNote = [];
+    for (var v1 = 0; v1 < VOICE_COUNT; v1++) lastNote[v1] = voiceParams[v1].note;
+    for (var s = 0; s < n; s++) {
+      var atStepStart = lastNote.slice();
+      var stepPeers = [];
+      var refPeerPrev = null; // previous-step pitch of the last placed lower voice
+      for (var v = VOICE_COUNT - 1; v >= 0; v--) {
+        if (!pattern[v][s]) continue;
+        var sounding = lastNote[v];
+        var wantLock = s === 0 || Math.random() < 0.65;
+        if (!wantLock) {
+          stepPeers.push(sounding);
+          refPeerPrev = atStepStart[v];
+          continue;
+        }
+        var lock = randomOrganLock(true, v, lastNote[v], stepPeers, refPeerPrev);
+        if (!lock || lock.note == null) {
+          lock = lock || {};
+          lock.note = pickMelodicNote(v, lastNote[v], stepPeers, refPeerPrev);
+        }
+        locks[v][s] = lock;
+        lastNote[v] = lock.note;
+        refPeerPrev = atStepStart[v];
+        stepPeers.push(lock.note);
+      }
+    }
+    for (var v2 = 0; v2 < VOICE_COUNT; v2++) {
+      if (!locks[v2][0]) {
+        locks[v2][0] = randomOrganLock(true, v2, voiceParams[v2].note, [], null);
+      }
     }
     selectedStep = -1;
     renderParams();
@@ -947,7 +1017,7 @@ $(document).ready(function () {
   });
   $root.on("input", ".org__lfoRate", function () {
     lfoRate = parseInt(this.value, 10);
-    if (lfo) lfo.frequency.setTargetAtTime(0.2 + (lfoRate / 100) * 8, ctx.currentTime, 0.05);
+    postOrgan({ type: "config", lfoRate: lfoRate });
   });
 
   $root.on("change", ".org__mainClock", function () {
@@ -1019,7 +1089,12 @@ $(document).ready(function () {
 
   function start() {
     ensureAudio();
-    if (Clock) Clock.start(MODULE_ID);
+    function go() {
+      if (Clock) Clock.start(MODULE_ID);
+    }
+    if (organNode) go();
+    else if (workletLoading) workletLoading.then(go);
+    else go();
   }
   function stop() {
     if (Clock) Clock.stop(MODULE_ID);

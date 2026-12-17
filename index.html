@@ -28,6 +28,7 @@
   <link rel="stylesheet" type="text/css" href="assets/css/drumMachine.css" />
   <link rel="stylesheet" type="text/css" href="assets/css/organ.css" />
   <link rel="stylesheet" type="text/css" href="assets/css/bassSynth.css" />
+  <link rel="stylesheet" type="text/css" href="assets/css/sampler.css" />
   <link rel="stylesheet" type="text/css" href="assets/css/mixer.css" />
   <link rel="stylesheet" type="text/css" href="assets/css/patternSaves.css" />
   
@@ -112,6 +113,19 @@
           class="button--organ__icon"
           src="assets/img/organ.png"
           alt="Organ"
+        />
+      </div>
+      <div
+        class="button--sampler"
+        role="button"
+        tabindex="0"
+        title="Sampler"
+        aria-label="Sampler"
+      >
+        <img
+          class="button--sampler__icon"
+          src="assets/img/sp303.png"
+          alt="Sampler"
         />
       </div>
       <div
@@ -487,6 +501,15 @@
       <div class="modalInnerContainer bassSynth"></div>
     </div>
 
+    <!-- Sampler: 4-track record/playback + sequencer (assets/js/sampler.js) -->
+    <div class="modalContainer modalContainer--sampler">
+      <header class="modalHeader">
+        <div class="aquaButton aquaButton--sampler">X</div>
+        <h2 class="modalTitle">Sampler</h2>
+      </header>
+      <div class="modalInnerContainer sampler"></div>
+    </div>
+
     <!-- Mixer: shared module levels, delay bus, audio record (assets/js/mixer.js) -->
     <div class="modalContainer modalContainer--mixer">
       <header class="modalHeader">
@@ -536,6 +559,7 @@
   <script type="text/javascript" src="assets/js/drumMachine.js"></script>
   <script type="text/javascript" src="assets/js/organ.js"></script>
   <script type="text/javascript" src="assets/js/bassSynth.js"></script>
+  <script type="text/javascript" src="assets/js/sampler.js"></script>
   <script type="text/javascript" src="assets/js/mixer.js"></script>
   <script type="text/javascript" src="assets/js/hausaufgabe.js"></script>
   <script type="text/javascript" src="assets/video/manifest.js"></script>

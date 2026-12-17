@@ -64,7 +64,8 @@ ol{margin:0;padding:0}table td,table th{padding:0}.c5{color:#0000ff;font-weight:
 .button--fortytwo:hover img,
 .button--organ:hover .button--organ__icon,
 .button--bassSynth:hover .button--bassSynth__icon,
-.button--drumMachine:hover .button--drumMachine__icon {
+.button--drumMachine:hover .button--drumMachine__icon,
+.button--sampler:hover .button--sampler__icon {
   filter: drop-shadow(0 0 16px var(--morph-start, #ff6347))
     drop-shadow(0 0 32px var(--morph-start, #ff6347));
 }
@@ -187,10 +188,11 @@ ol{margin:0;padding:0}table td,table th{padding:0}.c5{color:#0000ff;font-weight:
   vertical-align: top;
 }
 
-/* Drums / Bass / Organ: icon-only in .nav (left of Play 42) */
+/* Drums / Bass / Organ / Sampler: icon-only in .nav (left of Play 42) */
 .button--drumMachine,
 .button--bassSynth,
-.button--organ {
+.button--organ,
+.button--sampler {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -207,7 +209,8 @@ ol{margin:0;padding:0}table td,table th{padding:0}.c5{color:#0000ff;font-weight:
 
 .button--drumMachine__icon,
 .button--bassSynth__icon,
-.button--organ__icon {
+.button--organ__icon,
+.button--sampler__icon {
   display: block;
   width: 100%;
   height: 100%;

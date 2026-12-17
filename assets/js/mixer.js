@@ -8,7 +8,7 @@ $(document).ready(function () {
   var Clock = window.LandBuoyClock;
   if (!Bus) return;
 
-  var CHANNEL_LABELS = { drums: "Drums", organ: "Organ", bass: "Bass" };
+  var CHANNEL_LABELS = { drums: "Drums", organ: "Organ", bass: "Bass", sampler: "Sampler" };
   var recordFormat = "wav"; // wav | compressed
   var recording = false;
 
@@ -35,6 +35,7 @@ $(document).ready(function () {
       html += '<button type="button" class="mx__btn mx__mute' + (ch.mute ? " is-on" : "") + '" data-channel="' + id + '" aria-pressed="' + ch.mute + '">Mute</button>';
       html += '<label class="mx__slider">Vol <input type="range" class="mx__vol" data-channel="' + id + '" min="0" max="100" value="' + Math.round(ch.vol * 100) + '"><span class="mx__volVal">' + Math.round(ch.vol * 100) + "</span></label>";
       html += '<label class="mx__slider">Delay <input type="range" class="mx__delaySend" data-channel="' + id + '" min="0" max="100" value="' + Math.round(ch.delaySend * 100) + '"><span class="mx__delaySendVal">' + Math.round(ch.delaySend * 100) + "</span></label>";
+      html += '<label class="mx__slider">Reverb <input type="range" class="mx__reverbSend" data-channel="' + id + '" min="0" max="100" value="' + Math.round((ch.reverbSend || 0) * 100) + '"><span class="mx__reverbSendVal">' + Math.round((ch.reverbSend || 0) * 100) + "</span></label>";
       html += "</div>";
     });
     html += "</div>";
@@ -44,6 +45,13 @@ $(document).ready(function () {
     html += '<label class="mx__slider">Time <input type="range" class="mx__delayTime" min="50" max="900" value="' + st.delayTimeMs + '"><span class="mx__delayTimeVal">' + st.delayTimeMs + "ms</span></label>";
     html += '<label class="mx__slider">Feedback <input type="range" class="mx__delayFb" min="0" max="95" value="' + Math.round(st.delayFeedback * 100) + '"></label>';
     html += '<label class="mx__slider">Return <input type="range" class="mx__delayReturn" min="0" max="100" value="' + Math.round(st.delayReturn * 100) + '"><span class="mx__delayReturnVal">' + Math.round(st.delayReturn * 100) + "</span></label>";
+    html += "</div>";
+
+    html += '<div class="mx__bus mx__bus--reverb">';
+    html += '<div class="mx__busTitle">Reverb bus</div>';
+    html += '<label class="mx__slider">Size <input type="range" class="mx__reverbSize" min="0" max="100" value="' + Math.round((st.reverbSize != null ? st.reverbSize : 0.55) * 100) + '"><span class="mx__reverbSizeVal">' + Math.round((st.reverbSize != null ? st.reverbSize : 0.55) * 100) + "</span></label>";
+    html += '<label class="mx__slider">Damp <input type="range" class="mx__reverbDamp" min="0" max="100" value="' + Math.round((st.reverbDamp != null ? st.reverbDamp : 0.4) * 100) + '"><span class="mx__reverbDampVal">' + Math.round((st.reverbDamp != null ? st.reverbDamp : 0.4) * 100) + "</span></label>";
+    html += '<label class="mx__slider">Return <input type="range" class="mx__reverbReturn" min="0" max="100" value="' + Math.round((st.reverbReturn != null ? st.reverbReturn : 0.35) * 100) + '"><span class="mx__reverbReturnVal">' + Math.round((st.reverbReturn != null ? st.reverbReturn : 0.35) * 100) + "</span></label>";
     html += "</div>";
 
     html += '<div class="mx__master">';
@@ -78,12 +86,20 @@ $(document).ready(function () {
       $row.find(".mx__volVal").text(Math.round(ch.vol * 100));
       $row.find(".mx__delaySend").val(Math.round(ch.delaySend * 100));
       $row.find(".mx__delaySendVal").text(Math.round(ch.delaySend * 100));
+      $row.find(".mx__reverbSend").val(Math.round((ch.reverbSend || 0) * 100));
+      $row.find(".mx__reverbSendVal").text(Math.round((ch.reverbSend || 0) * 100));
     });
     $root.find(".mx__delayTime").val(st.delayTimeMs);
     $root.find(".mx__delayTimeVal").text(st.delayTimeMs + "ms");
     $root.find(".mx__delayFb").val(Math.round(st.delayFeedback * 100));
     $root.find(".mx__delayReturn").val(Math.round(st.delayReturn * 100));
     $root.find(".mx__delayReturnVal").text(Math.round(st.delayReturn * 100));
+    $root.find(".mx__reverbSize").val(Math.round((st.reverbSize != null ? st.reverbSize : 0.55) * 100));
+    $root.find(".mx__reverbSizeVal").text(Math.round((st.reverbSize != null ? st.reverbSize : 0.55) * 100));
+    $root.find(".mx__reverbDamp").val(Math.round((st.reverbDamp != null ? st.reverbDamp : 0.4) * 100));
+    $root.find(".mx__reverbDampVal").text(Math.round((st.reverbDamp != null ? st.reverbDamp : 0.4) * 100));
+    $root.find(".mx__reverbReturn").val(Math.round((st.reverbReturn != null ? st.reverbReturn : 0.35) * 100));
+    $root.find(".mx__reverbReturnVal").text(Math.round((st.reverbReturn != null ? st.reverbReturn : 0.35) * 100));
     $root.find(".mx__masterVol").val(Math.round(st.masterVol * 100));
     $root.find(".mx__masterVolVal").text(Math.round(st.masterVol * 100));
   }
@@ -109,6 +125,12 @@ $(document).ready(function () {
     $(this).siblings(".mx__delaySendVal").text(v);
     Bus.setDelaySend(id, v / 100);
   });
+  $root.on("input", ".mx__reverbSend", function () {
+    var id = $(this).attr("data-channel");
+    var v = parseInt(this.value, 10);
+    $(this).siblings(".mx__reverbSendVal").text(v);
+    Bus.setReverbSend(id, v / 100);
+  });
   $root.on("input", ".mx__delayTime", function () {
     var v = parseInt(this.value, 10);
     $root.find(".mx__delayTimeVal").text(v + "ms");
@@ -121,6 +143,21 @@ $(document).ready(function () {
     var v = parseInt(this.value, 10);
     $root.find(".mx__delayReturnVal").text(v);
     Bus.setDelayReturn(v / 100);
+  });
+  $root.on("input", ".mx__reverbSize", function () {
+    var v = parseInt(this.value, 10);
+    $root.find(".mx__reverbSizeVal").text(v);
+    Bus.setReverbSize(v / 100);
+  });
+  $root.on("input", ".mx__reverbDamp", function () {
+    var v = parseInt(this.value, 10);
+    $root.find(".mx__reverbDampVal").text(v);
+    Bus.setReverbDamp(v / 100);
+  });
+  $root.on("input", ".mx__reverbReturn", function () {
+    var v = parseInt(this.value, 10);
+    $root.find(".mx__reverbReturnVal").text(v);
+    Bus.setReverbReturn(v / 100);
   });
   $root.on("input", ".mx__masterVol", function () {
     var v = parseInt(this.value, 10);

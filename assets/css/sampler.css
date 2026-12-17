@@ -1,0 +1,288 @@
+/* Sampler modal — SP-303 / Octatrack-style 4-track; background matches 42 table */
+
+.modalContainer--sampler {
+  display: none;
+  top: 5%;
+  left: 50%;
+  margin-left: -480px;
+  width: 960px;
+  height: auto;
+  max-height: 92vh;
+  box-shadow: 0px 0px 32px var(--morph-start, #ff6347);
+  background: rgba(0, 0, 0, 0.5);
+  background: color-mix(in srgb, var(--morph-start, #000000) 50%, transparent);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  animation: none;
+  --lime-text: lime;
+}
+
+.modalContainer--sampler:hover {
+  cursor: default;
+}
+
+.modalContainer--sampler .modalInnerContainer {
+  overflow-y: auto;
+  padding-top: 0.75rem;
+}
+
+.sampler button {
+  background: rgba(255, 255, 255, 0.35);
+  border: 1px solid lime;
+  border-radius: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.sm__transport,
+.sm__sampleHead,
+.sm__editHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.7rem;
+  margin-bottom: 0.65rem;
+}
+
+.sm__btn {
+  height: 36px;
+  padding: 0 0.85rem;
+  font-size: 1.05rem;
+}
+
+.sm__btn:hover,
+.sm__trackPad:hover,
+.sm__step:hover,
+.sm__mute:hover {
+  box-shadow: 0 0 12px var(--morph-start, #ff6347);
+}
+
+.sampler .sm__btn.is-on {
+  background: var(--morph-start, black);
+  color: var(--page-bg, #ffffff);
+}
+
+.sm__rec.is-on {
+  background: #c22;
+  color: #fff;
+  border-color: #f66;
+  animation: sm-rec-pulse 1s ease-in-out infinite;
+}
+
+@keyframes sm-rec-pulse {
+  50% { opacity: 0.7; }
+}
+
+.sm__pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.sm__pageLabel {
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  min-width: 5.5em;
+  text-align: center;
+}
+
+.sm__slider,
+.sm__select,
+.sm__check {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+}
+
+.sm__check {
+  cursor: pointer;
+  user-select: none;
+}
+
+.sm__check input {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--morph-start, #000000);
+  cursor: pointer;
+}
+
+.sm__slider input[type="range"] {
+  width: 90px;
+  accent-color: var(--morph-start, #000000);
+}
+
+.sm__select select {
+  border: 1px solid lime;
+  background: rgba(255, 255, 255, 0.5);
+  height: 32px;
+}
+
+.sm__tempoVal,
+.sm__barsVal,
+.sm__paramVal {
+  min-width: 2.2em;
+  font-weight: bold;
+}
+
+.sm__tracks {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.sm__trackPad {
+  min-height: 64px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.2rem;
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+}
+
+.sm__trackPad.is-selected {
+  background: var(--morph-start, black);
+  color: var(--page-bg, #ffffff);
+}
+
+.sm__trackPad.has-sample .sm__trackMeta {
+  opacity: 1;
+}
+
+.sm__trackPad.is-loopseq {
+  box-shadow: inset 0 0 0 2px lime;
+}
+
+.sm__trackName {
+  font-size: 1.4rem;
+  letter-spacing: 0.06em;
+}
+
+.sm__trackMeta {
+  font-size: 0.8rem;
+  opacity: 0.75;
+  text-transform: lowercase;
+}
+
+.sm__sample {
+  margin-bottom: 0.75rem;
+}
+
+.sm__wave {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: 72px;
+  margin: 0.35rem 0 0.65rem;
+  border: 1px solid lime;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.sm__params {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.85rem;
+  margin-bottom: 0.5rem;
+}
+
+.sm__paramLabel {
+  min-width: 3.2em;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+}
+
+.sm__param.is-locked .sm__paramLabel::after {
+  content: " ●";
+  color: var(--lime-text, lime);
+}
+
+.sm__param.is-locked input[type="range"] {
+  outline: 1px solid #ffffff;
+}
+
+.sm__editTrack {
+  font-size: 1.1rem;
+  text-transform: uppercase;
+  margin-right: 0.5rem;
+}
+
+.sm__grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.sm__row {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.sm__rowLabel {
+  width: 1.4em;
+  text-align: center;
+  font-size: 0.95rem;
+}
+
+.sm__mute {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font-size: 0.75rem;
+}
+
+.sm__mute.is-on {
+  background: var(--morph-start, black);
+  color: var(--page-bg, #fff);
+}
+
+.sm__step {
+  position: relative;
+  flex: 1;
+  height: 30px;
+  min-width: 0;
+  padding: 0;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.sm__step.is-trig {
+  background: var(--morph-start, black);
+}
+
+/* p-lock marker: small corner pip (matches drums / organ / bass) */
+.sampler .sm__step.has-lock::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 5px;
+  height: 5px;
+  background: #ffffff;
+  box-shadow: 0 0 4px #000000;
+}
+
+.sampler .sm__step.is-selected {
+  box-shadow: inset 0 0 0 2px lime, 0 0 8px lime;
+}
+
+.sampler .sm__step.is-playhead {
+  box-shadow: inset 0 0 0 2px #ffffff, 0 0 8px #ffffff;
+}
+
+@media (max-width: 700px) {
+  .modalContainer--sampler {
+    left: 2%;
+    margin-left: 0;
+    width: 96%;
+  }
+
+  .sm__tracks {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
