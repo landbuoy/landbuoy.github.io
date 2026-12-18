@@ -121,8 +121,8 @@ class OrganProcessor extends AudioWorkletProcessor {
   }
 
   applyContinuous(v, p) {
-    var driveAmt = clamp(p.drive != null ? p.drive : 28, 0, 100) / 100;
-    v.preGain = 0.4 + driveAmt * 3.2;
+    var driveAmt = clamp(p.drive != null ? p.drive : 16, 0, 100) / 100;
+    v.preGain = 0.32 + driveAmt * 2.4;
     v.baseCut = filterHz(p.cutoff != null ? p.cutoff : 78);
     v.resQ = 0.5 + (clamp(p.res != null ? p.res : 15, 0, 100) / 100) * 14;
     v.vcfSrcEnv = (p.vcfSrc != null ? p.vcfSrc : 1) >= 0.5;
@@ -152,7 +152,7 @@ class OrganProcessor extends AudioWorkletProcessor {
     v.active = true;
 
     var lite = this.lite;
-    var partialScale = lite ? 0.32 : 0.22;
+    var partialScale = lite ? 0.26 : 0.17;
     for (var h = 0; h < 8; h++) {
       v.phases[h] = 0;
       if (lite && !LITE_MASK[h]) {
@@ -170,7 +170,7 @@ class OrganProcessor extends AudioWorkletProcessor {
     var gate = Math.max(0.03, stepDur * (0.35 + sus * 0.55));
     var rel = msToSec(p.release != null ? p.release : 25, 20, 2500);
 
-    v.peak = 0.48;
+    v.peak = 0.36;
     v.susLevel = v.peak * sus;
     v.atkInc = v.peak / Math.max(1, atk * sampleRate);
     v.decInc = (v.peak - v.susLevel) / Math.max(1, dec * sampleRate);

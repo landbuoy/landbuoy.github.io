@@ -55,7 +55,7 @@ $(document).ready(function () {
     db2: { min: 0, max: 100, def: 35, label: "2′" },
     db135: { min: 0, max: 100, def: 20, label: "1⅗′" },
     db1: { min: 0, max: 100, def: 10, label: "1′" },
-    drive: { min: 0, max: 100, def: 28, label: "Drive" },
+    drive: { min: 0, max: 100, def: 16, label: "Drive" },
     click: { min: 0, max: 100, def: 18, label: "Click" },
     // VCF
     cutoff: { min: 0, max: 100, def: 78, label: "Cutoff" },
@@ -68,8 +68,8 @@ $(document).ready(function () {
     sustain: { min: 0, max: 100, def: 70, label: "Sustain" },
     release: { min: 0, max: 100, def: 25, label: "Release" },
     // Mixer
-    vol: { min: 0, max: 100, def: 72, label: "Vol" },
-    delay: { min: 0, max: 100, def: 10, label: "Delay" },
+    vol: { min: 0, max: 100, def: 52, label: "Vol" },
+    delay: { min: 0, max: 100, def: 8, label: "Delay" },
     mute: { min: 0, max: 1, def: 0, label: "Mute" }
   };
   var TONE_KEYS = DRAWBAR_KEYS.concat(["drive", "click"]); // note is chosen on the keyboard
@@ -103,7 +103,7 @@ $(document).ready(function () {
     return r;
   }
 
-  // Start empty: no trigs, no p-locks
+  // Start with a simple default melody (Clear wipes it)
   var pattern = [];
   var locks = [];
   var voiceParams = [];
@@ -114,6 +114,19 @@ $(document).ready(function () {
     voiceParams.push(defaultParams(v));
     voiceMute.push(false); // voices unmuted; module mute lives on Mixer
   }
+  // Voice 4 (C4): C–D–E–C–E–F–G–G in eighths. Voice 1: C3 / G2 bass.
+  (function seedDefaultMelody() {
+    var melody = [60, 62, 64, 60, 64, 65, 67, 67];
+    for (var i = 0; i < melody.length; i++) {
+      var step = i * 2;
+      pattern[3][step] = true;
+      locks[3][step] = { note: melody[i] };
+    }
+    pattern[0][0] = true;
+    locks[0][0] = { note: 48 }; // C3
+    pattern[0][8] = true;
+    locks[0][8] = { note: 43 }; // G2
+  })();
   var saveSlots = Saves ? Saves.load(MODULE_ID) : [];
 
   var bpm = (Clock && Clock.bpm) || 100;
@@ -163,9 +176,9 @@ $(document).ready(function () {
     channels = [];
     for (var i = 0; i < VOICE_COUNT; i++) {
       var vol = ctx.createGain();
-      vol.gain.value = 0.72;
+      vol.gain.value = 0.52;
       var delaySend = ctx.createGain();
-      delaySend.gain.value = 0.1;
+      delaySend.gain.value = 0.08;
       organNode.connect(vol, i);
       vol.connect(master);
       vol.connect(delaySend);
@@ -191,7 +204,7 @@ $(document).ready(function () {
       var busDelay = Bus && Bus.getDelayInput(MODULE_ID);
 
       master = ctx.createGain();
-      master.gain.value = 1;
+      master.gain.value = 0.7;
       if (busIn) master.connect(busIn);
       else master.connect(ctx.destination);
 

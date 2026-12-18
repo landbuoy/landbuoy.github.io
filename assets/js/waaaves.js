@@ -1715,6 +1715,15 @@
     uiRefs = [];
     var panel = $app.find(".waaavesApp__panel")[0];
     panel.innerHTML = "";
+    var ytRow = el("div", "waaavesApp__ytRow");
+    var ytBtn = el("button", "waaavesApp__btn waaavesApp__youtube", "Open YouTube");
+    ytBtn.type = "button";
+    ytBtn.title = "Open YouTube playlist";
+    ytBtn.addEventListener("click", function () {
+      if (window.LandBuoyYouTube && window.LandBuoyYouTube.open) window.LandBuoyYouTube.open();
+    });
+    ytRow.appendChild(ytBtn);
+    panel.appendChild(ytRow);
     var tabs = el("div", "waaavesApp__tabs");
     var body = el("div", "waaavesApp__body");
     panel.appendChild(tabs);

@@ -8,7 +8,13 @@ $(document).ready(function () {
   var Clock = window.LandBuoyClock;
   if (!Bus) return;
 
-  var CHANNEL_LABELS = { drums: "Drums", organ: "Organ", bass: "Bass", sampler: "Sampler" };
+  var CHANNEL_LABELS = {
+    drums: "Drums",
+    organ: "Organ",
+    bass: "Bass",
+    sampler: "Sampler",
+    youtube: "YouTube"
+  };
   var recordFormat = "wav"; // wav | compressed
   var recording = false;
 

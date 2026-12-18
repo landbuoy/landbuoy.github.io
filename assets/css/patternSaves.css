@@ -8,6 +8,8 @@
 .modalContainer--bassSynth *,
 .modalContainer--sampler,
 .modalContainer--sampler *,
+.modalContainer--youtube,
+.modalContainer--youtube *,
 .modalContainer--mixer,
 .modalContainer--mixer * {
   font-family: "MingLiU", serif;
@@ -19,6 +21,7 @@
 .modalContainer--organ,
 .modalContainer--bassSynth,
 .modalContainer--sampler,
+.modalContainer--youtube,
 .modalContainer--mixer {
   --lime-text: lime;
   color: var(--lime-text, lime);
@@ -29,11 +32,13 @@
 .modalContainer--organ > .modalHeader,
 .modalContainer--bassSynth > .modalHeader,
 .modalContainer--sampler > .modalHeader,
+.modalContainer--youtube > .modalHeader,
 .modalContainer--mixer > .modalHeader,
 .modalContainer--drumMachine > .modalHeader .modalTitle,
 .modalContainer--organ > .modalHeader .modalTitle,
 .modalContainer--bassSynth > .modalHeader .modalTitle,
 .modalContainer--sampler > .modalHeader .modalTitle,
+.modalContainer--youtube > .modalHeader .modalTitle,
 .modalContainer--mixer > .modalHeader .modalTitle {
   color: var(--lime-text, lime) !important;
 }
@@ -42,6 +47,7 @@
 .modalContainer--organ .modalInnerContainer,
 .modalContainer--bassSynth .modalInnerContainer,
 .modalContainer--sampler .modalInnerContainer,
+.modalContainer--youtube .modalInnerContainer,
 .modalContainer--mixer .modalInnerContainer,
 .drumMachine,
 .organ,

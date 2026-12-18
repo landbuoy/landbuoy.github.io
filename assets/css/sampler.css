@@ -45,6 +45,10 @@
   margin-bottom: 0.65rem;
 }
 
+.sm__youtube--end {
+  margin-left: auto;
+}
+
 .sm__btn {
   height: 36px;
   padding: 0 0.85rem;
@@ -158,9 +162,22 @@
   box-shadow: inset 0 0 0 2px lime;
 }
 
+.sm__trackMach {
+  font-size: 0.65rem;
+  letter-spacing: 0.14em;
+  opacity: 0.7;
+  text-transform: uppercase;
+}
+
 .sm__trackName {
   font-size: 1.4rem;
   letter-spacing: 0.06em;
+}
+
+.sm__trackLetter {
+  margin-left: 0.35em;
+  font-size: 0.75em;
+  opacity: 0.7;
 }
 
 .sm__trackMeta {
@@ -169,8 +186,52 @@
   text-transform: lowercase;
 }
 
-.sm__sample {
+.sm__machine {
   margin-bottom: 0.75rem;
+  padding: 0.55rem 0.65rem 0.35rem;
+  border: 1px solid rgba(0, 255, 0, 0.45);
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.sm__machineHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.65rem;
+  margin-bottom: 0.45rem;
+}
+
+.sm__machBadge {
+  font-size: 0.7rem;
+  letter-spacing: 0.16em;
+  padding: 0.2rem 0.45rem;
+  border: 1px solid lime;
+  text-transform: uppercase;
+}
+
+.sm__pageTabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.4rem;
+  margin: 0.35rem 0 0.55rem;
+}
+
+.sm__pageTab {
+  min-width: 3.6em;
+  height: 30px;
+  padding: 0 0.55rem;
+  font-size: 0.85rem;
+  letter-spacing: 0.08em;
+}
+
+.sm__pageHint {
+  flex: 1 1 8rem;
+  font-size: 0.72rem;
+  opacity: 0.7;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  min-width: 10rem;
 }
 
 .sm__wave {
@@ -189,6 +250,45 @@
   flex-wrap: wrap;
   gap: 0.4rem 0.85rem;
   margin-bottom: 0.5rem;
+}
+
+/* OT-style param page: up to four knobs across */
+.sm__params--page {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.55rem 0.75rem;
+  margin-bottom: 0.65rem;
+  min-height: 4.5rem;
+}
+
+.sm__params--page .sm__param {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.25rem;
+  margin: 0;
+}
+
+.sm__params--page .sm__paramLabel {
+  min-width: 0;
+  font-size: 0.78rem;
+  letter-spacing: 0.1em;
+}
+
+.sm__params--page .sm__slider input[type="range"],
+.sm__params--page .sm__check input {
+  width: 100%;
+}
+
+.sm__params--page .sm__paramVal {
+  font-size: 0.95rem;
+}
+
+.sm__params--page .sm__select select {
+  width: 100%;
+  height: 30px;
+  font-size: 0.8rem;
+  letter-spacing: 0.06em;
 }
 
 .sm__paramLabel {
@@ -284,5 +384,9 @@
 
   .sm__tracks {
     grid-template-columns: repeat(2, 1fr);
+  }
+
+  .sm__params--page {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

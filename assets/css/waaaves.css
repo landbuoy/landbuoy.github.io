@@ -200,6 +200,12 @@
   gap: 6px;
 }
 
+.waaavesApp__ytRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
 .waaavesApp__tabs {
   display: flex;
   flex-wrap: wrap;

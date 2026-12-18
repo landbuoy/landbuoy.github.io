@@ -3,8 +3,8 @@
 // Master also feeds speakers, a MediaStream tap (video/audio record), and PCM capture (WAV).
 // Record taps: per-channel + "master" (instrument mix excluding the sampler — no feedback).
 (function (global) {
-  var CHANNEL_IDS = ["drums", "organ", "bass", "sampler"];
-  var RECORD_SOURCES = ["master", "drums", "organ", "bass"];
+  var CHANNEL_IDS = ["drums", "organ", "bass", "sampler", "youtube"];
+  var RECORD_SOURCES = ["master", "drums", "organ", "bass", "youtube"];
   var REVERB_URL = "assets/js/reverbProcessor.js";
   var listeners = { change: [] };
 
@@ -37,10 +37,13 @@
     reverbDamp: 0.4,
     reverbReturn: 0.35,
     channels: {
-      drums: { mute: true, vol: 0.8, delaySend: 0, reverbSend: 0 },
-      organ: { mute: true, vol: 0.72, delaySend: 0, reverbSend: 0 },
-      bass: { mute: true, vol: 0.8, delaySend: 0, reverbSend: 0 },
-      sampler: { mute: true, vol: 0.85, delaySend: 0, reverbSend: 0 }
+      drums: { mute: false, vol: 0.8, delaySend: 0, reverbSend: 0 },
+      organ: { mute: false, vol: 0.48, delaySend: 0, reverbSend: 0 },
+      bass: { mute: false, vol: 0.85, delaySend: 0, reverbSend: 0 },
+      sampler: { mute: false, vol: 0.85, delaySend: 0, reverbSend: 0 },
+      // Muted by default: capture already includes YT audio in the OS/tab —
+      // unmuting into speakers risks feedback. Pre-mute tap still feeds sampler Rec.
+      youtube: { mute: true, vol: 0.85, delaySend: 0, reverbSend: 0 }
     }
   };
 
@@ -380,7 +383,7 @@
       return channels[id].delayIn;
     },
 
-    // Sampler / capture: "master" = drums+organ+bass mix (no sampler). Else a channel tap.
+    // Sampler / capture: "master" = instrument bus (no sampler). Else a channel tap.
     getRecordTap: function (id) {
       if (!ensure()) return null;
       if (id === "master") return instrumentBus;
