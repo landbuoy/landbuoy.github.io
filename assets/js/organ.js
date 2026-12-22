@@ -103,7 +103,6 @@ $(document).ready(function () {
     return r;
   }
 
-  // Start with a simple default melody (Clear wipes it)
   var pattern = [];
   var locks = [];
   var voiceParams = [];
@@ -114,19 +113,6 @@ $(document).ready(function () {
     voiceParams.push(defaultParams(v));
     voiceMute.push(false); // voices unmuted; module mute lives on Mixer
   }
-  // Voice 4 (C4): C–D–E–C–E–F–G–G in eighths. Voice 1: C3 / G2 bass.
-  (function seedDefaultMelody() {
-    var melody = [60, 62, 64, 60, 64, 65, 67, 67];
-    for (var i = 0; i < melody.length; i++) {
-      var step = i * 2;
-      pattern[3][step] = true;
-      locks[3][step] = { note: melody[i] };
-    }
-    pattern[0][0] = true;
-    locks[0][0] = { note: 48 }; // C3
-    pattern[0][8] = true;
-    locks[0][8] = { note: 43 }; // G2
-  })();
   var saveSlots = Saves ? Saves.load(MODULE_ID) : [];
 
   var bpm = (Clock && Clock.bpm) || 100;

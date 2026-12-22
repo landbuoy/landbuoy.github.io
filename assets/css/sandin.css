@@ -1,0 +1,308 @@
+/* Sandin video synth (assets/js/sandin.js). Control window and output monitor. */
+
+.modalContainer--sandin,
+.modalContainer--sandinMonitor {
+  display: none;
+  max-width: none;
+  min-width: 220px;
+  box-shadow: 0px 0px 32px var(--morph-start, #ff6347);
+  background: color-mix(in srgb, var(--morph-start, #000000) 50%, transparent);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  animation: none;
+  --lime-text: lime;
+  color: var(--lime-text, lime);
+}
+
+.modalContainer--sandin {
+  top: 8%;
+  left: 38%;
+  width: 640px;
+  height: auto;
+  max-height: 86vh;
+}
+
+.sandin__min {
+  flex: 0 0 auto;
+  min-width: 2.4rem;
+  min-height: 2.4rem;
+  margin-right: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 1.9rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.modalContainer--sandin.is-minimized {
+  height: auto !important;
+  min-height: 0;
+  max-height: none;
+}
+
+.modalContainer--sandin.is-minimized .sandin,
+.modalContainer--sandin.is-minimized .sandin__dock,
+.modalContainer--sandin.is-minimized .modalInnerContainer {
+  display: none;
+}
+
+.modalContainer--sandinMonitor {
+  top: 10%;
+  left: 4%;
+  width: 48%;
+  height: 58vh;
+  background: #000;
+}
+
+.modalContainer--sandin:hover,
+.modalContainer--sandinMonitor:hover {
+  cursor: default;
+}
+
+.modalContainer--sandin .modalInnerContainer {
+  overflow-y: auto;
+  padding-top: 0.6rem;
+  max-height: calc(86vh - 3.2rem);
+}
+
+.modalContainer--sandinMonitor.is-heldWork {
+  min-width: 0;
+  background: #000;
+}
+
+.modalContainer--sandinMonitor.is-heldWork > .modalHeader {
+  display: none;
+}
+
+.modalContainer--sandinMonitor.is-heldWork .sandinMonitor__host {
+  top: 0;
+}
+
+.sandin__wall,
+.sandin__openMonitor {
+  flex: 0 0 auto;
+  margin-left: 0.4rem;
+  margin-right: 0.4rem;
+  font-family: "MingLiU", serif;
+  font-style: italic;
+  font-weight: bold;
+  font-size: 0.95rem;
+  padding: 3px 9px;
+  border: 1px solid lime;
+  background: rgba(255, 255, 255, 0.35);
+  color: lime;
+  cursor: pointer;
+}
+
+.sandin__wall.is-on {
+  background: var(--morph-start, black);
+  color: var(--page-bg, #ffffff);
+}
+
+.sandin__dock {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 0.55rem;
+}
+
+.sandin__dock[hidden],
+.sandin__openMonitor[hidden] {
+  display: none;
+}
+
+.sandinMonitor__host {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 2.4rem;
+  bottom: 0;
+  background: #000;
+}
+
+.sandinMonitor__host canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+}
+
+.sandin__section {
+  margin: 0 0 0.7rem;
+}
+
+.sandin__section h3 {
+  margin: 0 0 0.35rem;
+  font-size: 1rem;
+  color: lime;
+}
+
+.sandin__row {
+  display: grid;
+  grid-template-columns: 5.6rem 1fr 2.6rem;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0.18rem 0;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+}
+
+.sandin__row input[type="range"] {
+  width: 100%;
+  accent-color: var(--morph-start, #000000);
+}
+
+.sandin__row select,
+.sandin button {
+  background: rgba(255, 255, 255, 0.35);
+  border: 1px solid lime;
+  border-radius: 0;
+  color: lime;
+  font: inherit;
+  cursor: pointer;
+}
+
+.sandin__row select {
+  grid-column: 2 / 4;
+  height: 28px;
+}
+
+.sandin__transport {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.6rem;
+}
+
+.sandin__transport button {
+  height: 32px;
+  padding: 0 0.7rem;
+}
+
+.sandin__transport button:hover,
+.sandin__row select:hover {
+  box-shadow: 0 0 12px var(--morph-start, #ff6347);
+}
+
+.sandin__transport button.is-on,
+.sandin__seq button.is-on {
+  background: var(--morph-start, black);
+  color: var(--page-bg, #ffffff);
+}
+
+.sandin__seq,
+.sandin__editHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0 0 0.5rem;
+}
+
+.sandin__seq button,
+.sandin__editHead button {
+  height: 32px;
+  padding: 0 0.55rem;
+}
+
+.sandin__seqSlider,
+.sandin__check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+}
+
+.sandin__seqSlider input[type="range"] {
+  width: 72px;
+  accent-color: var(--morph-start, #000000);
+}
+
+.sandin__pageLabel,
+.sandin__editStep {
+  font-size: 0.85rem;
+  text-transform: uppercase;
+}
+
+.sandin__grid {
+  margin: 0 0 0.45rem;
+}
+
+.sandin__steps {
+  display: flex;
+  gap: 0.2rem;
+}
+
+.sandin__step {
+  position: relative;
+  flex: 1;
+  height: 30px;
+  min-width: 0;
+  padding: 0;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.sandin__step.is-trig {
+  background: var(--morph-start, black);
+}
+
+.sandin__step.has-lock::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 5px;
+  height: 5px;
+  background: #ffffff;
+  box-shadow: 0 0 4px #000000;
+}
+
+.sandin__step.is-selected {
+  box-shadow: inset 0 0 0 2px lime, 0 0 8px lime;
+}
+
+.sandin__step.is-playhead {
+  box-shadow: inset 0 0 0 2px #ffffff, 0 0 8px #ffffff;
+}
+
+.sandin__row.is-locked > span:first-child::after {
+  content: " ●";
+  color: var(--lime-text, lime);
+}
+
+.sandin__row.is-locked input[type="range"],
+.sandin__row.is-locked select {
+  outline: 1px solid #ffffff;
+}
+
+.sandin__val {
+  text-align: right;
+}
+
+@media only screen and (max-width: 640px) {
+  .modalContainer--sandin,
+  .modalContainer--sandinMonitor {
+    left: 5%;
+    width: 90%;
+    margin-left: 0;
+  }
+
+  .modalContainer--sandinMonitor {
+    top: 6%;
+    height: 38vh;
+  }
+
+  .modalContainer--sandin {
+    top: 46%;
+    width: 90%;
+    max-height: 48vh;
+  }
+
+  .sandin__step {
+    height: 24px;
+  }
+}

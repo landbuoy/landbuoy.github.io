@@ -6,8 +6,13 @@
   display: none;
   max-width: none;
   min-width: 200px;
-  box-shadow: 0px 0px 32px #ff6347;
-  animation: morphFromInverse 180s infinite;
+  box-shadow: 0px 0px 32px var(--morph-start, #ff6347);
+  background: color-mix(in srgb, var(--morph-start, #000000) 50%, transparent);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  animation: none;
+  --lime-text: lime;
+  color: var(--lime-text, lime);
   touch-action: auto; /* sliders and the control panel have to scroll on phones */
 }
 
@@ -18,10 +23,28 @@
   height: 62vh;
 }
 
+.modalContainer--waaavesMonitor.is-heldWork {
+  min-width: 0;
+  background: #000;
+}
+
+.modalContainer--waaavesMonitor.is-heldWork > .modalHeader,
+.modalContainer--waaavesMonitor.is-heldWork .waaavesApp__barBottom,
+.modalContainer--waaavesMonitor.is-heldWork .ui-resizable-handle {
+  display: none;
+}
+
+.modalContainer--waaavesMonitor.is-heldWork .waaavesApp__canvasHost {
+  margin: 0;
+  border: 0;
+  height: 100%;
+}
+
 .modalContainer--waaavesApp {
   top: 4%;
-  left: 56%;
-  width: 42%;
+  left: 52%;
+  width: 46%;
+  min-width: 420px;
   height: 90vh;
 }
 
@@ -86,6 +109,20 @@
   display: none;
 }
 
+.waaavesApp__dock {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px 2px;
+  flex: 0 0 auto;
+}
+
+.waaavesApp__dock[hidden],
+.waaavesApp__openMonitor[hidden] {
+  display: none;
+}
+
 .waaavesApp {
   flex: 1 1 auto;
   min-height: 0;
@@ -93,7 +130,10 @@
   flex-direction: column;
   gap: 6px;
   padding: 8px;
-  color: #000000;
+  color: var(--lime-text, lime);
+  font-family: "MingLiU", serif;
+  font-style: italic;
+  font-weight: bold;
   font-size: 0.85rem;
 }
 
@@ -142,7 +182,7 @@
   flex: 0 0 auto;
   flex-wrap: wrap;
   padding: 0 8px 8px;
-  color: #000000;
+  color: var(--lime-text, lime);
 }
 
 .modalContainer--waaavesMonitor .waaavesApp__btn {
@@ -168,9 +208,15 @@
   font-size: 0.95rem;
   padding: 3px 9px;
   border: 1px solid lime;
-  background: var(--morph-start, #000000);
-  color: var(--page-bg, #ffffff);
+  background: rgba(255, 255, 255, 0.35);
+  color: lime;
   cursor: pointer;
+}
+
+.waaavesApp__btn.is-on,
+.waaavesSeq__lock.is-on {
+  background: var(--morph-start, black);
+  color: var(--page-bg, #ffffff);
 }
 
 /* while recording: a red button with the running time */
@@ -186,8 +232,8 @@
 }
 
 .waaavesApp__tab.is-on {
-  background: var(--page-bg, #ffffff);
-  color: var(--morph-start, #000000);
+  background: var(--morph-start, black);
+  color: var(--page-bg, #ffffff);
 }
 
 /* ---- control panel ---- */
@@ -217,7 +263,8 @@
   min-height: 0;
   overflow-y: auto;
   border: 1px solid lime;
-  background: rgba(255, 255, 255, 0.35);
+  background: transparent;
+  color: var(--lime-text, lime);
   padding: 4px 8px 10px;
   touch-action: pan-y;
 }
@@ -225,11 +272,88 @@
 .wp__group {
   margin: 12px 0 4px;
   padding-bottom: 2px;
-  border-bottom: 1px solid #000000;
+  border-bottom: 1px solid lime;
   font-weight: bold;
   font-style: italic;
   font-family: "MingLiU", serif;
   font-size: 1rem;
+  color: lime;
+}
+
+.wp.is-locked .wp__label::after {
+  content: " ●";
+  color: lime;
+}
+
+.waaavesSeq {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.waaavesSeq__bar,
+.waaavesSeq__editHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.waaavesSeq__slider,
+.waaavesSeq__check,
+.waaavesSeq__page,
+.waaavesSeq__edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  color: lime;
+}
+
+.waaavesSeq__slider input[type="range"] {
+  width: 64px;
+  accent-color: var(--morph-start, #000000);
+}
+
+.waaavesSeq__steps {
+  display: flex;
+  gap: 3px;
+}
+
+.waaavesSeq__step {
+  position: relative;
+  flex: 1;
+  height: 28px;
+  min-width: 0;
+  padding: 0;
+  border: 1px solid lime;
+  background: rgba(255, 255, 255, 0.2);
+  cursor: pointer;
+}
+
+.waaavesSeq__step.is-trig {
+  background: var(--morph-start, black);
+}
+
+.waaavesSeq__step.has-lock::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 5px;
+  height: 5px;
+  background: #ffffff;
+  box-shadow: 0 0 4px #000000;
+}
+
+.waaavesSeq__step.is-selected {
+  box-shadow: inset 0 0 0 2px lime, 0 0 8px lime;
+}
+
+.waaavesSeq__step.is-playhead {
+  box-shadow: inset 0 0 0 2px #ffffff, 0 0 8px #ffffff;
 }
 
 .wp__note {
@@ -256,7 +380,15 @@
 .wp__sub input[type="range"] {
   flex: 1 1 auto;
   min-width: 0;
-  accent-color: var(--page-bg, #000000);
+  accent-color: var(--morph-start, #000000);
+}
+
+.wp__select,
+.wp input[type="number"] {
+  background: rgba(255, 255, 255, 0.35);
+  border: 1px solid lime;
+  color: lime;
+  font: inherit;
 }
 
 .wp__select {
@@ -274,22 +406,23 @@
 .wp__tilde {
   flex: 0 0 auto;
   width: 1.6em;
-  border: 1px solid #000000;
+  border: 1px solid lime;
   background: transparent;
+  color: lime;
   cursor: pointer;
   padding: 0;
   font-weight: bold;
 }
 
 .wp__tilde.is-on {
-  background: #000000;
-  color: #ffffff;
+  background: var(--morph-start, black);
+  color: var(--page-bg, #ffffff);
 }
 
 .wp__extra {
   margin: 0 0 4px 12px;
   padding-left: 8px;
-  border-left: 2px solid #000000;
+  border-left: 2px solid lime;
 }
 
 .wp__sub {
@@ -310,7 +443,7 @@
 .waaavesApp__grabRow {
   margin: 8px 0;
   padding: 6px;
-  border: 1px dashed #000000;
+  border: 1px dashed lime;
 }
 
 /* ---- screen grab frame: transparent inside, so the capture sees the page behind it ---- */

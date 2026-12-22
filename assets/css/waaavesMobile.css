@@ -21,8 +21,12 @@
   flex-direction: column;
   border: 1px solid lime;
   box-shadow: 0px 0px 24px var(--wm-glow, #ff6347);
-  color: #000000;
-  animation: morphFromInverse 180s infinite; /* the same shifting color as the site's other windows */
+  background: color-mix(in srgb, var(--morph-start, #000000) 50%, transparent);
+  color: lime;
+  font-family: "MingLiU", serif;
+  font-style: italic;
+  font-weight: bold;
+  animation: none;
   touch-action: manipulation;
 }
 

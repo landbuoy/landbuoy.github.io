@@ -65,7 +65,11 @@ ol{margin:0;padding:0}table td,table th{padding:0}.c5{color:#0000ff;font-weight:
 .button--organ:hover .button--organ__icon,
 .button--bassSynth:hover .button--bassSynth__icon,
 .button--drumMachine:hover .button--drumMachine__icon,
-.button--sampler:hover .button--sampler__icon {
+.button--sampler:hover .button--sampler__icon,
+.button--mixer:hover .button--mixer__icon,
+.button--waaavesApp:hover .button--waaavesApp__icon,
+.button--sandin:hover .button--sandin__icon,
+.button--galleryHands:hover .button--galleryHands__icon {
   filter: drop-shadow(0 0 16px var(--morph-start, #ff6347))
     drop-shadow(0 0 32px var(--morph-start, #ff6347));
 }
@@ -141,7 +145,18 @@ ol{margin:0;padding:0}table td,table th{padding:0}.c5{color:#0000ff;font-weight:
   right: 2;
   top: 60px; /* Position below title bar (20px + 30px height + 10px space) */
   width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   text-align: center; /* icons are centered under the title bar */
+}
+
+.nav__modules,
+.nav__extras {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
 }
 
 
@@ -150,8 +165,7 @@ ol{margin:0;padding:0}table td,table th{padding:0}.c5{color:#0000ff;font-weight:
 .button.button--home,
 .button.button--info,
 .button.button--waaaves,
-.button.button--waaavesApp,
-.button.button--mixer {
+.button.button--gallery3d {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -178,8 +192,7 @@ ol{margin:0;padding:0}table td,table th{padding:0}.c5{color:#0000ff;font-weight:
 .button--home:hover,
 .button--info:hover,
 .button--waaaves:hover,
-.button--waaavesApp:hover,
-.button--mixer:hover {
+.button--gallery3d:hover {
   box-shadow: 0px 0px 32px var(--morph-start, #ff6347);
 }
 
@@ -188,11 +201,15 @@ ol{margin:0;padding:0}table td,table th{padding:0}.c5{color:#0000ff;font-weight:
   vertical-align: top;
 }
 
-/* Drums / Bass / Organ / Sampler: icon-only in .nav (left of Play 42) */
+/* Module row: drums, bass, organ, sampler, mixer, video playground */
 .button--drumMachine,
 .button--bassSynth,
 .button--organ,
-.button--sampler {
+.button--sampler,
+.button--mixer,
+.button--waaavesApp,
+.button--sandin,
+.button--galleryHands {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -210,7 +227,11 @@ ol{margin:0;padding:0}table td,table th{padding:0}.c5{color:#0000ff;font-weight:
 .button--drumMachine__icon,
 .button--bassSynth__icon,
 .button--organ__icon,
-.button--sampler__icon {
+.button--sampler__icon,
+.button--mixer__icon,
+.button--waaavesApp__icon,
+.button--sandin__icon,
+.button--galleryHands__icon {
   display: block;
   width: 100%;
   height: 100%;
@@ -1290,9 +1311,6 @@ ol{margin:0;padding:0}table td,table th{padding:0}.c5{color:#0000ff;font-weight:
     right: 32px;
     left: 32px;
     width: auto; /* with left/right set, 100% width pushed the row off-center */
-    display: flex;
-    flex-wrap: wrap; /* so the nav items drop to a new row instead of squeezing */
-    justify-content: center;
   }
   .innerContainer {
     width: 80%;

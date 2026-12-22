@@ -201,8 +201,166 @@
       o.tm = 0;
     }
   }
+  var MODULE_ID = "playground";
+  var Clock = window.LandBuoyClock;
+  var STEPS_PER_BAR = 16;
+  var MIN_BARS = 1;
+  var MAX_BARS = 16;
+  var bars = 1;
+  var page = 0;
+  var bpm = Clock ? Clock.bpm : 100;
+  var swing = Clock ? Clock.swing : 0;
+  var seqPlaying = false;
+  var pattern = [];
+  var locks = [];
+  var selectedStep = -1;
+  var shownStep = -1;
+  var lockMode = false;
+  var lockAddTrigs = false;
+  var seqRoot = null;
+  (function initSeq() {
+    for (var i = 0; i < MAX_BARS * STEPS_PER_BAR; i++) {
+      pattern.push(false);
+      locks.push(null);
+    }
+  })();
+
+  function totalSteps() { return bars * STEPS_PER_BAR; }
+
+  function liveStep() {
+    if (seqPlaying && shownStep >= 0) return shownStep;
+    if (selectedStep >= 0) return selectedStep;
+    return -1;
+  }
+
+  function lockTargetStep() {
+    if (selectedStep >= 0) return selectedStep;
+    if (lockMode && seqPlaying && shownStep >= 0) return shownStep;
+    return -1;
+  }
+
+  function lockedValue(step, key) {
+    var lock = step >= 0 ? locks[step] : null;
+    return lock && lock[key] != null ? lock[key] : null;
+  }
+
+  function shownValue(o) {
+    var step = lockTargetStep();
+    if (step >= 0 && (selectedStep >= 0 || lockMode)) {
+      var locked = lockedValue(step, o.key);
+      if (locked != null) return locked;
+    }
+    return o.v;
+  }
+
+  function liveValue(o) {
+    var step = liveStep();
+    var locked = lockedValue(step, o.key);
+    return locked != null ? locked : o.v;
+  }
+
   function ev(o) {
-    return o.a ? o.v + o.a * Math.sin(o.th) : o.v;
+    var v = liveValue(o);
+    return o.a ? v + o.a * Math.sin(o.th) : v;
+  }
+
+  function writeParam(o, value) {
+    if (lockMode) {
+      var lockStep = lockTargetStep();
+      if (lockStep < 0) {
+        updateSeqLabels();
+        return;
+      }
+      if (!locks[lockStep]) locks[lockStep] = {};
+      locks[lockStep][o.key] = value;
+      if (!pattern[lockStep] && lockAddTrigs) pattern[lockStep] = true;
+      renderSeqGrid();
+      updateSeqLabels();
+      return;
+    }
+    if (selectedStep >= 0) {
+      if (!locks[selectedStep]) locks[selectedStep] = {};
+      locks[selectedStep][o.key] = value;
+      if (!pattern[selectedStep] && lockAddTrigs) pattern[selectedStep] = true;
+      renderSeqGrid();
+      updateSeqLabels();
+      return;
+    }
+    o.v = value;
+  }
+
+  function clearSeq() {
+    for (var s = 0; s < pattern.length; s++) {
+      pattern[s] = false;
+      locks[s] = null;
+    }
+    selectedStep = -1;
+  }
+
+  function randSpan(spec, frac) {
+    var mid = spec.def;
+    var span = (spec.max - spec.min) * frac;
+    var n = mid + (Math.random() * 2 - 1) * span;
+    n = Math.round(n / spec.step) * spec.step;
+    return Math.max(spec.min, Math.min(spec.max, n));
+  }
+
+  function randomizePatch() {
+    for (var i = 0; i < order.length; i++) {
+      var o = order[i];
+      var spec = o.spec;
+      var m = /^fb(\d)\.(\w+)$/.exec(o.key);
+      o.v = m && STAGE_DEFAULTS[+m[1]][m[2]] !== undefined ? STAGE_DEFAULTS[+m[1]][m[2]] : spec.def;
+      o.a = 0;
+      o.r = 0;
+      if (spec.type === "toggle") o.v = Math.random() < 0.12 ? 1 : 0;
+      else if (spec.type === "select") o.v = Math.random() < 0.28 ? Math.floor(Math.random() * spec.options.length) : spec.def;
+      else if (spec.id === "mix") o.v = randSpan({ min: spec.min, max: spec.max, step: spec.step, def: 0.45 }, 0.28);
+      else if (spec.id === "zoom") o.v = randSpan({ min: 0.82, max: 1.18, step: spec.step, def: 1 }, 0.5);
+      else if (spec.id === "delay") o.v = spec.def;
+      else o.v = randSpan(spec, 0.22);
+    }
+    S["fb0.mix"].v = 0.35 + Math.random() * 0.45;
+    S["fb1.mix"].v = Math.random() < 0.7 ? 0.2 + Math.random() * 0.45 : 0;
+    S["ch1.scale"].v = 0.85 + Math.random() * 0.4;
+  }
+
+  function gradualLock(prev) {
+    var lock = {};
+    if (prev) {
+      Object.keys(prev).forEach(function (k) { lock[k] = prev[k]; });
+    }
+    var changes = 1 + (Math.random() < 0.5 ? 1 : 0);
+    for (var i = 0; i < changes; i++) {
+      var o = order[Math.floor(Math.random() * order.length)];
+      var spec = o.spec;
+      var cur = lock[o.key] != null ? lock[o.key] : o.v;
+      if (spec.type === "toggle" || spec.type === "select" || spec.step >= 1) {
+        if (Math.random() < 0.3) {
+          var dir = Math.random() < 0.5 ? -1 : 1;
+          var hi = spec.type === "select" ? spec.options.length - 1 : spec.type === "toggle" ? 1 : spec.max;
+          var lo = spec.type === "toggle" || spec.type === "select" ? 0 : spec.min;
+          lock[o.key] = Math.max(lo, Math.min(hi, Math.round(cur) + dir));
+        }
+      } else {
+        var span = (spec.max - spec.min) * 0.07;
+        var next = cur + (Math.random() * 2 - 1) * span;
+        next = Math.round(next / spec.step) * spec.step;
+        lock[o.key] = Math.max(spec.min, Math.min(spec.max, next));
+      }
+    }
+    return lock;
+  }
+
+  function writeGradualLocks() {
+    var n = totalSteps();
+    var walk = null;
+    clearSeq();
+    for (var step = 0; step < n; step++) {
+      if (step === 0 || Math.random() < 0.58) walk = gradualLock(walk);
+      locks[step] = walk ? JSON.parse(JSON.stringify(walk)) : null;
+      if (lockAddTrigs && locks[step] && Math.random() < 0.2) pattern[step] = true;
+    }
   }
 
   // ---------------------------------------------------------------------
@@ -434,6 +592,9 @@
   var $app, $monitor, $host, $status;
   var paused = false;
   var snapshotNext = false;
+  var mirrorOn = false;
+  var mirror = null;
+  var mirrorCtx = null;
   var wantPortrait = window.matchMedia && window.matchMedia("(max-width: 700px)").matches;
   var quality = window.matchMedia && window.matchMedia("(pointer: coarse)").matches ? "low" : "high";
   var RES = { low: 320, medium: 480, high: 640 };
@@ -667,7 +828,7 @@
     }
     frames++;
     if (t - fpsT > 1000) {
-      $monitor.find(".waaavesApp__fps").text(Math.round((frames * 1000) / (t - fpsT)) + " fps");
+      outputControl(".waaavesApp__fps").text(Math.round((frames * 1000) / (t - fpsT)) + " fps");
       frames = 0;
       fpsT = t;
     }
@@ -752,6 +913,7 @@
         if (blob) saveBlob(blob, "happy-triangle-" + Date.now() + ".png");
       });
     }
+    copyOutputMirror();
     if (paused) return;
 
     // history: skewed copy of the finished frame goes in the next slot
@@ -763,6 +925,26 @@
     setU(gl, pr, "uSkew", [ev(S["g.xSkew"]), ev(S["g.ySkew"])]);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
     G.head = (G.head + 1) % HIST;
+  }
+
+  // The gallery reads this 2D copy. The WebGL canvas drops its drawing buffer
+  // after each frame, so the copy has to be made before that happens.
+  function copyOutputMirror() {
+    if (!mirrorOn || !G) return;
+    if (!mirror) {
+      mirror = document.createElement("canvas");
+      mirrorCtx = mirror.getContext("2d");
+    }
+    if (mirror.width !== G.w || mirror.height !== G.h) {
+      mirror.width = G.w;
+      mirror.height = G.h;
+    }
+    mirrorCtx.drawImage(G.canvas, 0, 0);
+  }
+
+  function watchOutput(on) {
+    mirrorOn = !!on;
+    if (mirrorOn) copyOutputMirror();
   }
 
   function clearHistory() {
@@ -820,7 +1002,7 @@
   }
 
   function updateRecButton(relayout) {
-    var $b = $monitor ? $monitor.find(".waaavesApp__rec") : $();
+    var $b = outputControl(".waaavesApp__rec");
     if (!$b.length) return;
     if (rec) {
       var s = Math.floor((Date.now() - rec.t0) / 1000);
@@ -1590,25 +1772,32 @@
         op.value = i;
         sel.appendChild(op);
       });
-      sel.addEventListener("change", function () { o.v = parseInt(sel.value, 10); });
+      sel.addEventListener("change", function () { writeParam(o, parseInt(sel.value, 10)); });
       main.appendChild(sel);
-      uiRefs.push(function () { sel.value = o.v; });
+      uiRefs.push(function () {
+        sel.value = shownValue(o);
+        row.classList.toggle("is-locked", lockShows(o.key));
+      });
       row.appendChild(main);
       return row;
     }
     if (spec.type === "toggle") {
       var cb = el("input");
       cb.type = "checkbox";
-      cb.addEventListener("change", function () { o.v = cb.checked ? 1 : 0; });
+      cb.addEventListener("change", function () { writeParam(o, cb.checked ? 1 : 0); });
       main.appendChild(cb);
-      uiRefs.push(function () { cb.checked = !!o.v; });
+      uiRefs.push(function () {
+        cb.checked = !!shownValue(o);
+        row.classList.toggle("is-locked", lockShows(o.key));
+      });
       row.appendChild(main);
       return row;
     }
     var out = el("span", "wp__val");
     var rng = makeRange(spec.min, spec.max, spec.step, o.v, function (v) {
-      o.v = v;
+      writeParam(o, v);
       out.textContent = fmt(v, spec.step);
+      row.classList.toggle("is-locked", lockShows(o.key));
     });
     main.appendChild(rng);
     main.appendChild(out);
@@ -1668,8 +1857,10 @@
       });
     }
     uiRefs.push(function () {
-      rng.value = o.v;
-      out.textContent = fmt(o.v, spec.step);
+      var shown = shownValue(o);
+      rng.value = shown;
+      out.textContent = fmt(shown, spec.step);
+      row.classList.toggle("is-locked", lockShows(o.key));
     });
     row.appendChild(main);
     if (extra) row.appendChild(extra);
@@ -1711,19 +1902,265 @@
     });
   }
 
+  function lockShows(key) {
+    var step = lockTargetStep();
+    return step >= 0 && (selectedStep >= 0 || lockMode) && locks[step] && locks[step][key] != null;
+  }
+
+  function updateSeqLabels() {
+    if (!seqRoot) return;
+    var lockStep = lockTargetStep();
+    var text = "Patch";
+    if (selectedStep >= 0) text = "Step " + (selectedStep + 1) + (pattern[selectedStep] ? "" : " soft") + " locks";
+    else if (lockMode && seqPlaying && lockStep >= 0) text = "Rec → " + (lockStep + 1) + (pattern[lockStep] ? "" : " soft");
+    else if (lockMode) text = "P-Lock · pick step / play";
+    seqRoot.querySelector(".waaavesSeq__edit").textContent = text;
+    var play = seqRoot.querySelector(".waaavesSeq__play");
+    if (play) play.textContent = seqPlaying ? "Stop" : "Play";
+    var lockBtn = seqRoot.querySelector(".waaavesSeq__lock");
+    if (lockBtn) lockBtn.classList.toggle("is-on", lockMode);
+    var pageVal = seqRoot.querySelector(".waaavesSeq__pageVal");
+    if (pageVal) pageVal.textContent = String(page + 1);
+    var barsVal = seqRoot.querySelector(".waaavesSeq__barsVal");
+    if (barsVal) barsVal.textContent = String(bars);
+    var main = seqRoot.querySelector(".waaavesSeq__main");
+    if (main && Clock) main.checked = !!Clock.isMain(MODULE_ID);
+  }
+
+  function renderSeqGrid() {
+    if (!seqRoot) return;
+    var grid = seqRoot.querySelector(".waaavesSeq__steps");
+    if (!grid) return;
+    grid.innerHTML = "";
+    var start = page * STEPS_PER_BAR;
+    for (var s = 0; s < STEPS_PER_BAR; s++) {
+      var step = start + s;
+      var b = el("button", "waaavesSeq__step");
+      b.type = "button";
+      b.setAttribute("data-step", step);
+      if (pattern[step]) b.classList.add("is-trig");
+      if (locks[step]) b.classList.add("has-lock");
+      if (step === selectedStep) b.classList.add("is-selected");
+      if (step === shownStep) b.classList.add("is-playhead");
+      grid.appendChild(b);
+    }
+  }
+
+  function seqButton(label, cls) {
+    var b = el("button", "waaavesApp__btn " + cls, label);
+    b.type = "button";
+    return b;
+  }
+
+  function buildSeq(panel) {
+    seqRoot = el("div", "waaavesSeq");
+    var bar = el("div", "waaavesSeq__bar");
+    var play = seqButton("Play", "waaavesSeq__play");
+    var random = seqButton("Random", "waaavesSeq__random");
+    random.title = "Randomize the patch and write gradual p-locks";
+    var clear = seqButton("Clear", "waaavesSeq__clear");
+    bar.appendChild(play);
+    bar.appendChild(random);
+    bar.appendChild(clear);
+    var tempo = el("label", "waaavesSeq__slider", "Tempo ");
+    var tempoR = makeRange(40, 200, 1, bpm, function (v) {
+      bpm = v;
+      tempo.querySelector(".waaavesSeq__tempoVal").textContent = String(v);
+      if (Clock) Clock.setBpm(v, MODULE_ID);
+    });
+    tempo.appendChild(tempoR);
+    var tempoVal = el("span", "waaavesSeq__tempoVal", String(bpm));
+    tempo.appendChild(tempoVal);
+    bar.appendChild(tempo);
+    var swingL = el("label", "waaavesSeq__slider", "Swing ");
+    swingL.appendChild(makeRange(0, 100, 1, swing, function (v) {
+      swing = v;
+      if (Clock) Clock.setSwing(v, MODULE_ID);
+    }));
+    bar.appendChild(swingL);
+    var barsL = el("label", "waaavesSeq__slider", "Bars ");
+    var barsR = makeRange(MIN_BARS, MAX_BARS, 1, bars, function (v) {
+      bars = v;
+      if (page >= bars) page = bars - 1;
+      updateSeqLabels();
+      renderSeqGrid();
+    });
+    barsL.appendChild(barsR);
+    var barsVal = el("span", "waaavesSeq__barsVal", String(bars));
+    barsL.appendChild(barsVal);
+    bar.appendChild(barsL);
+    var prev = seqButton("◀", "waaavesSeq__prev");
+    var next = seqButton("▶", "waaavesSeq__next");
+    var pageLab = el("span", "waaavesSeq__page", "Bar ");
+    pageLab.appendChild(el("span", "waaavesSeq__pageVal", "1"));
+    bar.appendChild(prev);
+    bar.appendChild(pageLab);
+    bar.appendChild(next);
+    var mainL = el("label", "waaavesSeq__check");
+    var main = el("input", "waaavesSeq__main");
+    main.type = "checkbox";
+    mainL.appendChild(main);
+    mainL.appendChild(document.createTextNode(" Main clock"));
+    bar.appendChild(mainL);
+    var lockBtn = seqButton("P-Lock", "waaavesSeq__lock");
+    lockBtn.title = "On: tweaks write p-locks. While playing, records to the playhead step as a soft lock unless Add trigs.";
+    bar.appendChild(lockBtn);
+    var addL = el("label", "waaavesSeq__check");
+    var add = el("input", "waaavesSeq__add");
+    add.type = "checkbox";
+    addL.appendChild(add);
+    addL.appendChild(document.createTextNode(" Add trigs"));
+    bar.appendChild(addL);
+    seqRoot.appendChild(bar);
+    var steps = el("div", "waaavesSeq__steps");
+    seqRoot.appendChild(steps);
+    var edit = el("div", "waaavesSeq__editHead");
+    edit.appendChild(el("span", "waaavesSeq__edit", "Patch"));
+    var rnd = seqButton("Rnd locks", "waaavesSeq__rnd");
+    var clrStep = seqButton("Clr step", "waaavesSeq__clrStep");
+    var clrTrack = seqButton("Clr track", "waaavesSeq__clrTrack");
+    edit.appendChild(rnd);
+    edit.appendChild(clrStep);
+    edit.appendChild(clrTrack);
+    seqRoot.appendChild(edit);
+    panel.appendChild(seqRoot);
+
+    play.addEventListener("click", function () {
+      if (!Clock) return;
+      if (Clock.playing) Clock.stop(MODULE_ID);
+      else Clock.start(MODULE_ID);
+    });
+    random.addEventListener("click", function () {
+      randomizePatch();
+      writeGradualLocks();
+      refreshUI();
+      renderSeqGrid();
+      updateSeqLabels();
+    });
+    clear.addEventListener("click", function () {
+      clearSeq();
+      refreshUI();
+      renderSeqGrid();
+      updateSeqLabels();
+    });
+    prev.addEventListener("click", function () {
+      page = (page + bars - 1) % bars;
+      updateSeqLabels();
+      renderSeqGrid();
+    });
+    next.addEventListener("click", function () {
+      page = (page + 1) % bars;
+      updateSeqLabels();
+      renderSeqGrid();
+    });
+    main.addEventListener("change", function () {
+      if (!Clock) return;
+      if (main.checked) Clock.setMain(MODULE_ID);
+      else if (Clock.isMain(MODULE_ID)) Clock.setMain(null);
+      updateSeqLabels();
+    });
+    lockBtn.addEventListener("click", function () {
+      lockMode = !lockMode;
+      refreshUI();
+      updateSeqLabels();
+    });
+    add.addEventListener("change", function () { lockAddTrigs = add.checked; });
+    steps.addEventListener("click", function (e) {
+      var btn = e.target.closest(".waaavesSeq__step");
+      if (!btn) return;
+      var step = parseInt(btn.getAttribute("data-step"), 10);
+      if (e.shiftKey) selectedStep = step;
+      else {
+        pattern[step] = !pattern[step];
+        selectedStep = pattern[step] || locks[step] ? step : -1;
+      }
+      refreshUI();
+      renderSeqGrid();
+      updateSeqLabels();
+    });
+    rnd.addEventListener("click", function () {
+      if (selectedStep < 0) selectedStep = page * STEPS_PER_BAR;
+      if (lockAddTrigs) pattern[selectedStep] = true;
+      locks[selectedStep] = gradualLock(locks[selectedStep]);
+      refreshUI();
+      renderSeqGrid();
+      updateSeqLabels();
+    });
+    clrStep.addEventListener("click", function () {
+      if (selectedStep >= 0) locks[selectedStep] = null;
+      refreshUI();
+      renderSeqGrid();
+    });
+    clrTrack.addEventListener("click", function () {
+      for (var i = 0; i < locks.length; i++) locks[i] = null;
+      selectedStep = -1;
+      refreshUI();
+      renderSeqGrid();
+      updateSeqLabels();
+    });
+    renderSeqGrid();
+    updateSeqLabels();
+  }
+
+  function onSeqTick(t) {
+    var n = totalSteps();
+    var local = ((t.step % n) + n) % n;
+    shownStep = local;
+    var stepPage = Math.floor(local / STEPS_PER_BAR);
+    if (stepPage !== page && seqPlaying) page = stepPage;
+    renderSeqGrid();
+    if (paused) snapshotNext = true;
+    if (lockMode && selectedStep < 0) {
+      updateSeqLabels();
+      refreshUI();
+    }
+  }
+
+  function onSeqTransport(t) {
+    seqPlaying = !!t.playing;
+    if (!seqPlaying) {
+      shownStep = -1;
+      refreshUI();
+    }
+    renderSeqGrid();
+    updateSeqLabels();
+  }
+
+  function onSeqTempo(t) {
+    bpm = t.bpm;
+    swing = t.swing;
+    if (!seqRoot) return;
+    var tempoR = seqRoot.querySelector(".waaavesSeq__slider input");
+    if (tempoR) tempoR.value = bpm;
+    var tempoVal = seqRoot.querySelector(".waaavesSeq__tempoVal");
+    if (tempoVal) tempoVal.textContent = String(bpm);
+  }
+
+  if (Clock) {
+    Clock.on("tick", onSeqTick);
+    Clock.on("transport", onSeqTransport);
+    Clock.on("tempo", onSeqTempo);
+    Clock.on("main", updateSeqLabels);
+  }
+
   function buildPanel() {
     uiRefs = [];
     var panel = $app.find(".waaavesApp__panel")[0];
     panel.innerHTML = "";
+    seqRoot = null;
     var ytRow = el("div", "waaavesApp__ytRow");
-    var ytBtn = el("button", "waaavesApp__btn waaavesApp__youtube", "Open YouTube");
+    var ytOnWall = window.LandBuoyYouTube && window.LandBuoyYouTube.onWall && window.LandBuoyYouTube.onWall();
+    var ytBtn = el("button", "waaavesApp__btn waaavesApp__youtube", ytOnWall ? "open youtube monitor" : "Open YouTube");
     ytBtn.type = "button";
-    ytBtn.title = "Open YouTube playlist";
-    ytBtn.addEventListener("click", function () {
+    ytBtn.title = ytOnWall ? "Open the YouTube monitor" : "Open YouTube playlist";
+    ytBtn.addEventListener("click", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
       if (window.LandBuoyYouTube && window.LandBuoyYouTube.open) window.LandBuoyYouTube.open();
     });
     ytRow.appendChild(ytBtn);
     panel.appendChild(ytRow);
+    buildSeq(panel);
     var tabs = el("div", "waaavesApp__tabs");
     var body = el("div", "waaavesApp__body");
     panel.appendChild(tabs);
@@ -1969,7 +2406,211 @@
     hideGrabFrames();
   }
 
+  function wallButton() {
+    return $(".waaavesApp__wall");
+  }
+
+  function setWallButton(on) {
+    wallButton().text(on ? "On wall" : "Wall").toggleClass("is-on", !!on);
+  }
+
+  function outputControl(sel) {
+    var $found = $();
+    if ($app) $found = $app.find(sel);
+    if ((!$found || !$found.length) && $monitor) $found = $monitor.find(sel);
+    if (!$found || !$found.length) $found = $(sel);
+    return $found;
+  }
+
+  var monitorParked = false;
+  var controlsParked = false;
+  var heldFromWall = false;
+  var heldBox = null;
+
+  function outputBar() {
+    if (!$monitor) return $();
+    var $bar = $monitor.find(".waaavesApp__bar");
+    return $bar.length ? $bar : $monitor.find(".wm__bar");
+  }
+
+  function monitorWindow() {
+    if (!$monitor) return $();
+    if ($monitor.hasClass("modalContainer--waaavesMonitor")) return $monitor;
+    return $monitor.find(".wm__monitor");
+  }
+
+  function ensureDock() {
+    if (!$app || !$app.length) return $();
+    var $dock = $app.find(".waaavesApp__dock");
+    if ($dock.length) return $dock;
+    $dock = $('<div class="waaavesApp__dock" hidden></div>');
+    var $open = $('<button type="button" class="waaavesApp__btn waaavesApp__openMonitor">open monitor window</button>');
+    $dock.append($open);
+    $open.on("click", openMonitorWindow);
+    if ($app.hasClass("wm")) $app.find(".wm__sheetBody").prepend($dock);
+    else $app.children(".modalHeader").after($dock);
+    return $dock;
+  }
+
+  function controlItems() {
+    if (barItems.length) return barItems;
+    var $dock = $app && $app.find(".waaavesApp__dock");
+    var parked = $dock && $dock.length ? $dock.children().not(".waaavesApp__openMonitor").get() : [];
+    if (parked.length) return parked;
+    return outputBar().children().get();
+  }
+
+  function parkControls(on) {
+    var $dock = ensureDock();
+    var $bar = outputBar();
+    if (!$dock.length || !$bar.length) return;
+    var items = controlItems();
+    if (on) {
+      items.forEach(function (it) { $dock[0].appendChild(it); });
+      $dock.prop("hidden", false);
+      controlsParked = true;
+      if (!heldFromWall) {
+        monitorWindow().hide();
+        monitorParked = true;
+      }
+    } else {
+      items.forEach(function (it) { $bar[0].appendChild(it); });
+      $dock.prop("hidden", true);
+      controlsParked = false;
+      monitorWindow().show();
+      monitorParked = false;
+      layoutMonitorBar();
+    }
+  }
+
+  function rememberMonitorBox() {
+    var el = monitorWindow()[0];
+    if (!el) return;
+    heldBox = {
+      left: el.style.left,
+      top: el.style.top,
+      width: el.style.width,
+      height: el.style.height
+    };
+  }
+
+  function restoreMonitorBox() {
+    var $mon = monitorWindow();
+    if (!$mon.length) return;
+    if (!heldBox) {
+      $mon.css({ left: "", top: "", width: "", height: "" });
+      return;
+    }
+    $mon.css(heldBox);
+    heldBox = null;
+  }
+
+  function sizeHeldMonitor() {
+    var $mon = monitorWindow();
+    var src = mirror && mirror.width ? mirror : (G && G.canvas);
+    var aspect = (src && src.width && src.height) ? src.width / src.height : 4 / 3;
+    var width = Math.min(400, window.innerWidth * 0.9, window.innerHeight * 0.8 * aspect);
+    var height = width / aspect;
+    $mon.css({
+      width: Math.round(width) + "px",
+      height: Math.round(height) + "px",
+      left: Math.max(8, Math.round((window.innerWidth - width) / 2)) + "px",
+      top: Math.max(8, Math.round((window.innerHeight - height) / 2)) + "px",
+      right: "auto",
+      bottom: "auto"
+    });
+  }
+
+  function setHeldMonitorChrome(on) {
+    var $mon = monitorWindow();
+    if (!$mon.length) return;
+    $mon.toggleClass("is-heldWork", !!on);
+    try { $mon.draggable("option", "handle", on ? false : ".modalHeader"); } catch (eDrag) { /* ok */ }
+    try { $mon.resizable(on ? "disable" : "enable"); } catch (eResize) { /* ok */ }
+  }
+
+  function showHeldMonitor() {
+    if (!monitorWindow().length) return;
+    heldFromWall = true;
+    if (!heldBox) rememberMonitorBox();
+    setHeldMonitorChrome(true);
+    monitorWindow().show();
+    monitorParked = false;
+    sizeHeldMonitor();
+    if ($app) $app.find(".waaavesApp__openMonitor").prop("hidden", false);
+    raiseApp(monitorWindow());
+  }
+
+  function hideHeldMonitor() {
+    if (!heldFromWall && !monitorWindow().hasClass("is-heldWork")) return;
+    heldFromWall = false;
+    setHeldMonitorChrome(false);
+    restoreMonitorBox();
+    if (controlsParked) {
+      monitorWindow().hide();
+      monitorParked = true;
+      if ($app) $app.find(".waaavesApp__openMonitor").prop("hidden", false);
+    }
+  }
+
+  function openMonitorWindow() {
+    hideHeldMonitor();
+    if (window.LandBuoyGalleryReleaseMonitor) window.LandBuoyGalleryReleaseMonitor("playground");
+    monitorWindow().show();
+    monitorParked = false;
+    $app.find(".waaavesApp__openMonitor").prop("hidden", true);
+    if ($monitor && $monitor.hasClass("modalContainer--waaavesMonitor")) raiseApp($monitor);
+    layoutMonitorBar();
+  }
+
+  function hangOnWall(on) {
+    if (window.WaaavesCore) window.WaaavesCore.watchOutput(!!on);
+    if (window.LandBuoyGalleryHangPlayground) window.LandBuoyGalleryHangPlayground(!!on);
+    var hung = !!(window.LandBuoyGalleryPlaygroundHung && window.LandBuoyGalleryPlaygroundHung());
+    setWallButton(!!on && hung);
+    if (hung) {
+      parkControls(true);
+      $app.find(".waaavesApp__openMonitor").prop("hidden", false);
+    } else parkControls(false);
+  }
+
+  function toggleWall() {
+    var hung = window.LandBuoyGalleryPlaygroundHung && window.LandBuoyGalleryPlaygroundHung();
+    if (hung) {
+      hangOnWall(false);
+      return;
+    }
+    if (!G) {
+      setStatus("Open the playground before hanging the output.");
+      return;
+    }
+    watchOutput(true);
+    var enter = document.body.classList.contains("gallery3dOpen")
+      ? Promise.resolve()
+      : (window.LandBuoyGalleryEnter ? window.LandBuoyGalleryEnter() : Promise.reject());
+    enter.then(function () {
+      if (!window.LandBuoyGalleryHangPlayground) throw new Error("gallery");
+      window.LandBuoyGalleryHangPlayground(true);
+      var hung = !!(window.LandBuoyGalleryPlaygroundHung && window.LandBuoyGalleryPlaygroundHung());
+      setWallButton(hung);
+      if (hung) {
+        parkControls(true);
+        $app.find(".waaavesApp__openMonitor").prop("hidden", false);
+      }
+      else {
+        watchOutput(false);
+        setStatus("The output could not be hung on the wall.");
+      }
+    }).catch(function () {
+      watchOutput(false);
+      setWallButton(false);
+      parkControls(false);
+      setStatus("The gallery could not open, so the output stayed off the wall.");
+    });
+  }
+
   function closeApp() {
+    hangOnWall(false);
     $app.fadeOut();
     $monitor.fadeOut();
     stopEngine();
@@ -1988,12 +2629,16 @@
     });
     $monitor.find(".waaavesApp__reset").on("click", function () {
       resetAll();
+      clearSeq();
       refreshUI();
+      renderSeqGrid();
+      updateSeqLabels();
       clearHistory();
     });
     $monitor.find(".waaavesApp__full").on("click", function () {
       if (G && G.canvas.requestFullscreen) G.canvas.requestFullscreen();
     });
+    $monitor.find(".waaavesApp__wall").on("click", toggleWall);
     // the control window folds down to its title bar (like the phone layout's control sheet)
     var $min = $('<button type="button" class="waaavesApp__min" title="Minimize / restore">&#9662;</button>');
     $app.find(".modalHeader").append($min);
@@ -2042,7 +2687,7 @@
   var BAR_GAP = 6;
   function layoutMonitorBar() {
     var m = $monitor && $monitor[0];
-    if (!m || !barItems.length || !m.offsetWidth) return;
+    if (controlsParked || monitorParked || !m || !barItems.length || !m.offsetWidth) return;
     var bar = m.querySelector(".waaavesApp__bar");
     var foot = m.querySelector(".waaavesApp__barBottom");
     var cs = window.getComputedStyle(bar);
@@ -2088,7 +2733,11 @@
 
   $(document).ready(function () {
     if (!$(".modalContainer--waaavesApp").length) return;
-    $(".button--waaavesApp").on("click", openApp);
+    $(".button--waaavesApp").on("click keydown", function (e) {
+      if (e.type === "keydown" && e.which !== 13 && e.which !== 32) return;
+      if (e.type === "keydown") e.preventDefault();
+      openApp();
+    });
     $(window).on("pagehide beforeunload", function () {
       if (G) teardownGL();
     });
@@ -2115,7 +2764,10 @@
     clearHistory: clearHistory,
     resetAll: function () {
       resetAll();
+      clearSeq();
       refreshUI();
+      renderSeqGrid();
+      updateSeqLabels();
       clearHistory();
     },
     snapshot: function () { snapshotNext = true; },
@@ -2126,6 +2778,13 @@
     fullscreen: function () {
       if (G && G.canvas.requestFullscreen) G.canvas.requestFullscreen();
     },
+    watchOutput: watchOutput,
+    outputMirror: function () { return mirror; },
+    toggleWall: toggleWall,
+    parkControls: parkControls,
+    openMonitorWindow: openMonitorWindow,
+    showHeldMonitor: showHeldMonitor,
+    hideHeldMonitor: hideHeldMonitor,
     setGrab: function (n, rect) {
       for (var k in rect) grabs[n][k] = rect[k];
       if ($frames[n]) {

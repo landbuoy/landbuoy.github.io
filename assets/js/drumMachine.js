@@ -54,14 +54,6 @@ $(document).ready(function () {
   var page = 0; // which bar is shown in the grid
   var totalSteps = function () { return bars * STEPS_PER_BAR; };
 
-  var DEFAULT_PATTERN = {
-    kick: [0, 7, 10],
-    snare: [4, 12],
-    clap: [12],
-    chat: [0, 2, 4, 6, 8, 10, 12],
-    ohat: [14]
-  };
-
   function emptyRow(n) {
     var row = [];
     for (var i = 0; i < n; i++) row.push(false);
@@ -73,10 +65,8 @@ $(document).ready(function () {
     return row;
   }
 
-  var pattern = TRACKS.map(function (t) {
-    var row = emptyRow(MAX_BARS * STEPS_PER_BAR);
-    (DEFAULT_PATTERN[t.id] || []).forEach(function (s) { row[s] = true; });
-    return row;
+  var pattern = TRACKS.map(function () {
+    return emptyRow(MAX_BARS * STEPS_PER_BAR);
   });
   // locks[track][step] = null | partial param object
   var locks = TRACKS.map(function () { return emptyLocks(MAX_BARS * STEPS_PER_BAR); });

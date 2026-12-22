@@ -92,12 +92,6 @@ $(document).ready(function () {
 
   var pattern = emptyBoolRow(MAX_BARS * STEPS_PER_BAR);
   var locks = emptyLockRow(MAX_BARS * STEPS_PER_BAR);
-  [0, 4, 8, 10, 12].forEach(function (s) { pattern[s] = true; });
-  locks[0] = { note: 36 };
-  locks[4] = { note: 36 };
-  locks[8] = { note: 38 };
-  locks[10] = { note: 36 };
-  locks[12] = { note: 31 };
 
   var trackParams = defaultParams();
   var trackMute = false; // track unmuted; module mute lives on Mixer

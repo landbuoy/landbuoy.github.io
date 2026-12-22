@@ -31,6 +31,256 @@ $(document).ready(function () {
   var captureSource = null;
   var captureVideoEl = null;
   var captureOwnedByRec = false;
+  var wallPlayer = null;
+  var wallWanted = false;
+  var monitorParked = false;
+  var heldFromWall = false;
+  var monitorWindowWanted = false;
+  var heldBox = null;
+  var wallSyncTimer = null;
+  var galleryWasOpen = false;
+
+  function galleryOpen() {
+    return document.body.classList.contains("gallery3dOpen");
+  }
+
+  function setWallButton(on) {
+    $modal.find(".yt__wall").text(on ? "On wall" : "Wall").toggleClass("is-on", !!on);
+  }
+
+  function syncOpenButtons() {
+    var on = !!wallWanted;
+    var label = on ? "open youtube monitor" : "Open YouTube";
+    var title = on ? "Open the YouTube monitor" : "Open YouTube playlist";
+    $(".sm__youtube, .waaavesApp__youtube").text(label).attr("title", title);
+  }
+
+  function parkMonitor(on) {
+    if (on && (heldFromWall || monitorWindowWanted)) return;
+    monitorParked = !!on;
+    $modal.toggleClass("is-onWall", monitorParked);
+    if (!monitorParked && modalOpen) $modal.show();
+  }
+
+  function setHeldDrag(on) {
+    if (!$modal.draggable) return;
+    try { $modal.draggable("option", "handle", on ? false : ".modalHeader"); } catch (eDrag) { /* ok */ }
+  }
+
+  function rememberModalBox() {
+    var el = $modal[0];
+    heldBox = {
+      left: el.style.left,
+      top: el.style.top,
+      width: el.style.width,
+      height: el.style.height,
+      marginLeft: el.style.marginLeft
+    };
+  }
+
+  function restoreModalBox() {
+    if (!heldBox) {
+      $modal.css({ left: "", top: "", width: "", height: "", marginLeft: "" });
+      return;
+    }
+    $modal.css(heldBox);
+    heldBox = null;
+  }
+
+  function sizeHeldModal() {
+    var width = Math.min(400, window.innerWidth * 0.9, (window.innerHeight * 0.8 * 16) / 9);
+    var height = width * 9 / 16;
+    $modal.css({
+      width: Math.round(width) + "px",
+      height: "auto",
+      marginLeft: "0",
+      left: Math.max(8, Math.round((window.innerWidth - width) / 2)) + "px",
+      top: Math.max(8, Math.round((window.innerHeight - height) / 2)) + "px",
+      right: "auto",
+      bottom: "auto"
+    });
+  }
+
+  function clearHeldLook() {
+    heldFromWall = false;
+    $modal.removeClass("is-heldWork");
+    restoreModalBox();
+    setHeldDrag(false);
+  }
+
+  function showHeldModal() {
+    if (!wallWanted) return;
+    modalOpen = true;
+    wantPlay = true;
+    heldFromWall = true;
+    monitorWindowWanted = false;
+    parkMonitor(false);
+    if (!heldBox) rememberModalBox();
+    $modal.removeClass("is-onWall").addClass("is-heldWork").show();
+    raiseYouTubeModal();
+    sizeHeldModal();
+    setHeldDrag(true);
+  }
+
+  function destroyWallPlayer() {
+    if (wallPlayer) {
+      try { wallPlayer.destroy(); } catch (e) { /* ok */ }
+      wallPlayer = null;
+    }
+    var surface = document.getElementById("galleryYoutubeWall");
+    if (surface) surface.innerHTML = "";
+  }
+
+  function syncWallPlayer() {
+    if (!wallWanted || !wallPlayer || !player) return;
+    var id = "";
+    var t = 0;
+    var st = -1;
+    try {
+      id = (player.getVideoData() && player.getVideoData().video_id) || "";
+      t = player.getCurrentTime() || 0;
+      st = player.getPlayerState();
+    } catch (e) { return; }
+    if (!id) return;
+    try { wallPlayer.mute(); } catch (eMute) { /* ok */ }
+    var wallId = "";
+    try { wallId = (wallPlayer.getVideoData() && wallPlayer.getVideoData().video_id) || ""; } catch (eId) { /* ok */ }
+    if (wallId !== id) {
+      try { wallPlayer.loadVideoById({ videoId: id, startSeconds: t }); } catch (eLoad) { /* ok */ }
+      return;
+    }
+    var wt = 0;
+    try { wt = wallPlayer.getCurrentTime() || 0; } catch (eTime) { /* ok */ }
+    if (Math.abs(wt - t) > 1.25) {
+      try { wallPlayer.seekTo(t, true); } catch (eSeek) { /* ok */ }
+    }
+    try {
+      var wst = wallPlayer.getPlayerState();
+      if ((st === window.YT.PlayerState.PLAYING || st === window.YT.PlayerState.BUFFERING) &&
+          wst !== window.YT.PlayerState.PLAYING && wst !== window.YT.PlayerState.BUFFERING) {
+        wallPlayer.playVideo();
+      }
+      if (st === window.YT.PlayerState.PAUSED && wst === window.YT.PlayerState.PLAYING) {
+        wallPlayer.pauseVideo();
+      }
+    } catch (eState) { /* ok */ }
+  }
+
+  function ensureWallPlayer() {
+    var surface = document.getElementById("galleryYoutubeWall");
+    if (!surface || wallPlayer || !window.YT || !window.YT.Player) return;
+    surface.hidden = false;
+    var mount = document.createElement("div");
+    mount.id = "yt-wall-mount";
+    surface.appendChild(mount);
+    var id = "";
+    try { id = player && player.getVideoData && player.getVideoData().video_id; } catch (e) { /* ok */ }
+    var opts = {
+      width: "100%",
+      height: "100%",
+      playerVars: {
+        autoplay: 1,
+        controls: 0,
+        mute: 1,
+        playsinline: 1,
+        rel: 0,
+        modestbranding: 1,
+        disablekb: 1,
+        fs: 0,
+        iv_load_policy: 3
+      },
+      events: {
+        onReady: function (ev) {
+          try { ev.target.mute(); ev.target.setVolume(0); } catch (eReady) { /* ok */ }
+          syncWallPlayer();
+        }
+      }
+    };
+    if (id) opts.videoId = id;
+    wallPlayer = new window.YT.Player("yt-wall-mount", opts);
+  }
+
+  function hangWall(on) {
+    wallWanted = !!on;
+    var galleryUp = galleryOpen();
+    galleryWasOpen = galleryUp;
+    if (window.LandBuoyGalleryHangYoutube) window.LandBuoyGalleryHangYoutube(wallWanted && galleryUp);
+    setWallButton(wallWanted);
+    syncOpenButtons();
+    if (wallWanted) {
+      monitorWindowWanted = false;
+      if (!modalOpen) {
+        modalOpen = true;
+        wantPlay = true;
+        $modal.show().css("zIndex", "9999");
+      }
+      ensureWallPlayer();
+      parkMonitor(galleryUp);
+      if (!wallSyncTimer) wallSyncTimer = setInterval(reconcileWall, 700);
+    } else {
+      if (wallSyncTimer) {
+        clearInterval(wallSyncTimer);
+        wallSyncTimer = null;
+      }
+      destroyWallPlayer();
+      clearHeldLook();
+      parkMonitor(false);
+      if (modalOpen) $modal.show().css("zIndex", "9999");
+    }
+  }
+
+  function reconcileWall() {
+    if (!wallWanted) return;
+    var openNow = galleryOpen();
+    if (openNow && !galleryWasOpen) {
+      if (window.LandBuoyGalleryHangYoutube) window.LandBuoyGalleryHangYoutube(true);
+      ensureWallPlayer();
+      parkMonitor(true);
+    } else if (!openNow && galleryWasOpen) {
+      if (window.LandBuoyGalleryHangYoutube) window.LandBuoyGalleryHangYoutube(false);
+      parkMonitor(false);
+    } else if (openNow && wallWanted && window.LandBuoyGalleryHangYoutube &&
+        !(window.LandBuoyGalleryYoutubeHung && window.LandBuoyGalleryYoutubeHung())) {
+      window.LandBuoyGalleryHangYoutube(true);
+    }
+    galleryWasOpen = openNow;
+    if (wallWanted && !wallPlayer) ensureWallPlayer();
+    syncWallPlayer();
+  }
+
+  function raiseYouTubeModal() {
+    $(".modalContainer").not($modal).css("zIndex", "0");
+    $modal.css("zIndex", "9999");
+  }
+
+  function openMonitorWindow() {
+    modalOpen = true;
+    monitorWindowWanted = true;
+    clearHeldLook();
+    if (window.LandBuoyGalleryReleaseMonitor) window.LandBuoyGalleryReleaseMonitor("youtube");
+    parkMonitor(false);
+    $modal.css("opacity", "");
+    $modal.show();
+    raiseYouTubeModal();
+  }
+
+  function toggleWall() {
+    if (wallWanted) {
+      hangWall(false);
+      return;
+    }
+    if (!modalOpen) open();
+    var enter = galleryOpen()
+      ? Promise.resolve()
+      : (window.LandBuoyGalleryEnter ? window.LandBuoyGalleryEnter() : Promise.reject());
+    enter.then(function () {
+      if (!window.LandBuoyGalleryHangYoutube) throw new Error("gallery");
+      galleryWasOpen = true;
+      hangWall(true);
+    }).catch(function () {
+      hangWall(false);
+    });
+  }
 
   function ensureAudio() {
     if (!Clock) return false;
@@ -279,6 +529,7 @@ $(document).ready(function () {
 
   function startSession() {
     if (!player) return;
+    wantPlay = true;
     try {
       if (typeof player.setShuffle === "function") player.setShuffle(true);
       if (typeof player.setLoop === "function") player.setLoop(true);
@@ -286,8 +537,8 @@ $(document).ready(function () {
     if (!playRandomInList()) {
       try { player.playVideo(); } catch (e1) { /* autoplay blocked */ }
     }
-    wantPlay = true;
     startedOnce = true;
+    armPlayWatch();
   }
 
   function onPlayerReady() {
@@ -298,13 +549,118 @@ $(document).ready(function () {
         player.cuePlaylist({ listType: "playlist", list: chosen.id });
       }
     } catch (e) { /* ok */ }
+    rememberPlaylist();
     if (modalOpen) startSession();
+  }
+
+  var skipCount = 0;
+  var lastPlaylist = [];
+  var lastPlaylistIndex = 0;
+  var playWatch = null;
+  var skipBusyUntil = 0;
+
+  function rememberPlaylist() {
+    if (!player) return;
+    try {
+      var list = player.getPlaylist();
+      if (list && list.length) lastPlaylist = list.slice();
+    } catch (eList) { /* ok */ }
+    try {
+      var idx = player.getPlaylistIndex();
+      var playing = window.YT && playerState() === window.YT.PlayerState.PLAYING;
+      if (idx >= 0 && (playing || idx > lastPlaylistIndex)) lastPlaylistIndex = idx;
+    } catch (eIdx) { /* ok */ }
+  }
+
+  function videoData() {
+    try { return player.getVideoData() || {}; } catch (e) { return {}; }
+  }
+
+  function playerState() {
+    try { return player.getPlayerState(); } catch (e) { return -1; }
+  }
+
+  function playerBroken() {
+    if (!player || !window.YT) return false;
+    var st = playerState();
+    var data = videoData();
+    var dur = 0;
+    try { dur = player.getDuration() || 0; } catch (eDur) { dur = 0; }
+    if (st === window.YT.PlayerState.PLAYING || st === window.YT.PlayerState.BUFFERING) return false;
+    if (data.errorCode) return true;
+    if (data.isPlayable === false) return true;
+    if (st === window.YT.PlayerState.PAUSED && dur > 0) return false;
+    if (st === window.YT.PlayerState.CUED && dur > 0 && data.video_id) return false;
+    if (wantPlay && st === window.YT.PlayerState.UNSTARTED && dur === 0) return true;
+    return false;
+  }
+
+  function armPlayWatch() {
+    if (playWatch) clearTimeout(playWatch);
+    if (!wantPlay) return;
+    playWatch = setTimeout(function () {
+      playWatch = null;
+      if (!wantPlay || !player || !window.YT) return;
+      rememberPlaylist();
+      var st = playerState();
+      if (st === window.YT.PlayerState.PLAYING) {
+        skipCount = 0;
+        return;
+      }
+      if (st === window.YT.PlayerState.BUFFERING) {
+        armPlayWatch();
+        return;
+      }
+      if (playerBroken()) {
+        skipUnplayable();
+        return;
+      }
+      if (st === window.YT.PlayerState.CUED && wantPlay) {
+        try { player.playVideo(); } catch (ePlay) { /* ok */ }
+      }
+      armPlayWatch();
+    }, 1800);
+  }
+
+  function skipUnplayable() {
+    if (!player || !wantPlay) return;
+    var now = Date.now();
+    if (now < skipBusyUntil) return;
+    skipBusyUntil = now + 900;
+    rememberPlaylist();
+    var list = lastPlaylist;
+    var limit = list.length || 80;
+    if (skipCount >= limit) return;
+    skipCount++;
+    var next = lastPlaylistIndex + 1;
+    if (list.length) next = next % list.length;
+    lastPlaylistIndex = next;
+    try {
+      player.loadPlaylist({ listType: "playlist", list: chosen.id, index: next });
+    } catch (eLoad) {
+      try {
+        if (list.length) player.loadVideoById(list[next]);
+        else player.nextVideo();
+      } catch (eNext) { /* ok */ }
+    }
+    armPlayWatch();
   }
 
   function onPlayerStateChange(ev) {
     if (!player || !window.YT) return;
+    rememberPlaylist();
+    if (ev.data === window.YT.PlayerState.PLAYING) {
+      skipCount = 0;
+      if (playWatch) {
+        clearTimeout(playWatch);
+        playWatch = null;
+      }
+    } else if (wantPlay && ev.data !== window.YT.PlayerState.PAUSED) {
+      armPlayWatch();
+    }
     if (ev.data === window.YT.PlayerState.ENDED && wantPlay) {
       playRandomInList();
+      armPlayWatch();
     }
     if (ev.data === window.YT.PlayerState.CUED && modalOpen && wantPlay && !startedOnce) {
       startSession();
@@ -336,7 +692,7 @@ $(document).ready(function () {
       events: {
         onReady: onPlayerReady,
         onStateChange: onPlayerStateChange,
-        onError: function () { /* ok */ }
+        onError: skipUnplayable
       }
     });
   }
@@ -364,23 +720,37 @@ $(document).ready(function () {
   function open() {
     modalOpen = true;
     wantPlay = true;
-    $(".modalContainer").css("zIndex", "0");
-    $modal.fadeIn().css("zIndex", "9999");
+    if (wallWanted) {
+      openMonitorWindow();
+    } else {
+      $modal.fadeIn();
+      raiseYouTubeModal();
+    }
     if (window.fitModalTitles) window.fitModalTitles();
     if (!player) return;
     try {
       var st = player.getPlayerState();
       if (st !== window.YT.PlayerState.PLAYING) {
         if (!startedOnce) startSession();
-        else player.playVideo();
+        else {
+          player.playVideo();
+          armPlayWatch();
+        }
       }
     } catch (e) { /* ok */ }
   }
 
   function close() {
+    hangWall(false);
     modalOpen = false;
+    monitorWindowWanted = false;
     wantPlay = false;
-    $modal.fadeOut();
+    if (playWatch) {
+      clearTimeout(playWatch);
+      playWatch = null;
+    }
+    clearHeldLook();
+    $modal.removeClass("is-onWall").fadeOut();
     if (player) {
       try { player.pauseVideo(); } catch (e) { /* ok */ }
     }
@@ -394,7 +764,17 @@ $(document).ready(function () {
     ensureCaptureForRec: ensureCaptureForRec,
     releaseCaptureFromRec: releaseCaptureFromRec,
     isCapturing: hasLiveCapture,
-    playlistName: function () { return chosen.name; }
+    playlistName: function () { return chosen.name; },
+    onWall: function () { return !!wallWanted; },
+    openButtonLabel: function () { return wallWanted ? "open youtube monitor" : "Open YouTube"; },
+    pickupFromWall: function () {
+      showHeldModal();
+    },
+    returnToWall: function () {
+      monitorWindowWanted = false;
+      clearHeldLook();
+      if (wallWanted && galleryOpen()) parkMonitor(true);
+    }
   };
 
   buildUI();
@@ -405,5 +785,11 @@ $(document).ready(function () {
     e.preventDefault();
     e.stopPropagation();
     close();
+  });
+
+  $modal.find(".yt__wall").on("click", function (e) {
+    e.preventDefault();
+    e.stopPropagation();
+    toggleWall();
   });
 });

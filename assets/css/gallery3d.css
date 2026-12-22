@@ -1,0 +1,234 @@
+html, body.gallery3dPage {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #111;
+  color: lime;
+  font-family: "MingLiU", "Courier New", monospace;
+  font-style: italic;
+  font-weight: bold;
+  letter-spacing: 0.04em;
+}
+
+#galleryStage,
+#galleryStage canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+#galleryHud {
+  position: fixed;
+  z-index: 2;
+  left: 0;
+  right: 0;
+  top: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.6rem 1.2rem;
+  padding: 0.7rem 1rem;
+  pointer-events: none;
+  text-shadow: 0 1px 4px #000;
+}
+
+#galleryHud[hidden] {
+  display: none;
+}
+
+.galleryHud__hint {
+  color: var(--morph-start, lime);
+  font-family: "MingLiU", serif;
+  font-style: italic;
+  font-stretch: ultra-expanded;
+  font-weight: bold;
+  font-size: 1.5rem;
+  line-height: 1.1;
+  letter-spacing: 0.02em;
+}
+
+body:not(.gallery3dOpen):not(.gallery3dPage) #galleryStage,
+body:not(.gallery3dOpen):not(.gallery3dPage) #galleryHud {
+  display: none;
+}
+
+body.gallery3dOpen {
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: #111;
+}
+
+body.gallery3dOpen.galleryTouch {
+  touch-action: none;
+}
+
+/* scripts.js paints the page color as an inline background on .mainContainer,
+   which sits above the gallery canvas. Clear it while the gallery is open. */
+body.gallery3dOpen .mainContainer {
+  z-index: 4;
+  background-color: transparent !important;
+  background-image: none !important;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+body.gallery3dOpen .titleBar,
+body.gallery3dOpen .nav,
+body.gallery3dOpen .modalContainer {
+  pointer-events: auto;
+}
+
+body.gallery3dOpen .landbuoyContainers,
+body.gallery3dOpen .nav__extras {
+  display: none;
+}
+
+body.gallery3dOpen #galleryStage,
+body.gallery3dOpen #galleryStage canvas {
+  z-index: 1;
+  touch-action: none;
+}
+
+#galleryStick {
+  display: none;
+}
+
+body.gallery3dOpen.galleryTouch #galleryStick {
+  display: block;
+  position: fixed;
+  z-index: 6;
+  left: auto;
+  right: max(14px, env(safe-area-inset-right, 0px));
+  bottom: max(10px, env(safe-area-inset-bottom, 0px));
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+  border: 1px solid lime;
+  background: rgba(0, 0, 0, 0.45);
+  touch-action: none;
+  pointer-events: auto;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+#galleryStickNub {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 48px;
+  height: 48px;
+  margin: -24px 0 0 -24px;
+  border-radius: 50%;
+  background: lime;
+  pointer-events: none;
+}
+
+body.gallery3dOpen #galleryHud {
+  z-index: 5;
+  top: auto;
+  bottom: calc(124px + env(safe-area-inset-bottom, 0px));
+  padding-right: 1rem;
+  justify-content: center;
+  text-align: center;
+}
+
+/* Module icons sit along the bottom while the gallery is open, at the same
+   size and spacing as the main layout. scripts.js writes nav top inline, so
+   that edge has to be cleared here.
+   On a touch screen the stick takes the right corner, and the launchers stack on the left. */
+body.gallery3dOpen .nav {
+  top: auto !important;
+  left: 0;
+  right: 0;
+  bottom: max(8px, env(safe-area-inset-bottom, 0px));
+  width: 100%;
+  max-width: none;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-end;
+  text-align: center;
+}
+
+body.gallery3dOpen .nav__modules {
+  justify-content: center;
+  width: 100%;
+}
+
+@media only screen and (max-width: 640px) {
+  body.gallery3dOpen .nav {
+    left: 0;
+    right: 0;
+    bottom: max(8px, env(safe-area-inset-bottom, 0px));
+  }
+
+  body.gallery3dOpen #galleryHud {
+    bottom: calc(124px + env(safe-area-inset-bottom, 0px));
+    padding-right: 1rem;
+  }
+}
+
+/* Touch gallery: stick on the right, module buttons in a column on the left. */
+body.gallery3dOpen.galleryTouch .nav {
+  left: max(8px, env(safe-area-inset-left, 0px));
+  right: auto;
+  width: auto;
+  max-width: none;
+  bottom: max(8px, env(safe-area-inset-bottom, 0px));
+  flex-direction: column;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  align-items: flex-start;
+  text-align: left;
+}
+
+body.gallery3dOpen.galleryTouch .nav__modules {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+
+body.gallery3dOpen.galleryTouch #galleryStick {
+  bottom: max(10px, env(safe-area-inset-bottom, 0px));
+}
+
+body.gallery3dOpen.galleryTouch #galleryHud {
+  bottom: calc(7 * 116px + env(safe-area-inset-bottom, 0px));
+  padding-right: 1rem;
+  padding-left: 1rem;
+}
+
+.button--galleryHands {
+  display: none;
+}
+
+body.gallery3dOpen .button--galleryHands {
+  display: inline-flex;
+  width: 44px;
+  height: 44px;
+  margin: 8px;
+}
+
+.button--galleryHands.is-on {
+  outline: 1px solid lime;
+  outline-offset: 1px;
+}
+
+.modalContainer--galleryWork {
+  display: none;
+  min-width: 0;
+  background: #000;
+  box-shadow: 0px 0px 32px #ff6347;
+  z-index: 80;
+}
+
+.modalContainer--galleryWork img,
+.modalContainer--galleryWork video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}

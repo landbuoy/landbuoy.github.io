@@ -179,20 +179,35 @@ class TeamPanelManager {
     constructor(game) {
         this.game = game;
         this.panels = null;
-        // In a portrait window the panels sit side by side below the nav icons, whose
-        // position depends on the window size, so re-measure on resize/rotation
+        // Panel top follows the header (and, in portrait, the nav). The header grows when
+        // its buttons wrap, so re-measure on resize, rotation, and title-bar size changes.
         const relayout = () => requestAnimationFrame(() => this.layout());
         window.addEventListener('resize', relayout);
         window.addEventListener('orientationchange', relayout);
+        const bar = document.querySelector('.titleBar');
+        if (bar && typeof ResizeObserver === 'function') {
+            this.barObserver = new ResizeObserver(relayout);
+            this.barObserver.observe(bar);
+        }
     }
     
-    // Publish where the nav icons end (as --team-panel-top) for the portrait layout in the CSS
+    // Desktop: panels start just below the header buttons.
+    // Portrait: panels sit side by side below the nav icons.
     layout() {
         if (!this.panels) return;
+        const portrait = window.matchMedia('(orientation: portrait)').matches;
         const nav = document.querySelector('.nav');
-        if (!nav) return;
-        const top = Math.ceil(nav.getBoundingClientRect().bottom + 10);
-        Object.values(this.panels).forEach(panel => panel.style.setProperty('--team-panel-top', `${top}px`));
+        const bar = document.querySelector('.titleBar');
+        let top = 70;
+        if (portrait && nav) {
+            top = Math.ceil(nav.getBoundingClientRect().bottom + 10);
+        } else if (bar) {
+            top = Math.ceil(bar.getBoundingClientRect().bottom + 8);
+        }
+        Object.values(this.panels).forEach(panel => {
+            panel.style.top = `${top}px`;
+            panel.style.setProperty('--team-panel-top', `${top}px`);
+        });
     }
     
     show() {

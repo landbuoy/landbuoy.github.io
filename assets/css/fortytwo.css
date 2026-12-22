@@ -2068,7 +2068,12 @@ body.ft-table-open {
 }
 
 /* Portrait window: the two panels sit side by side below the nav icons
-   (--team-panel-top is set by TeamPanelManager.layout() in fortytwo.js) */
+   (--team-panel-top is set by TeamPanelManager.layout() in fortytwo.js).
+   On desktop the same variable keeps the panels below the header buttons. */
+.team-panel {
+    top: var(--team-panel-top, 70px);
+}
+
 @media (orientation: portrait) {
     .team-panel {
         top: var(--team-panel-top, 170px);

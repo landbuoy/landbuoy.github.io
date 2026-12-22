@@ -36,6 +36,104 @@
   border: 0;
 }
 
+.yt__btn {
+  flex: 0 0 auto;
+  margin-left: 0.4rem;
+  font-family: "MingLiU", serif;
+  font-style: italic;
+  font-weight: bold;
+  font-size: 0.95rem;
+  padding: 3px 9px;
+  border: 1px solid lime;
+  background: var(--morph-start, #000000);
+  color: var(--page-bg, #ffffff);
+  cursor: pointer;
+}
+
+.yt__btn.is-on {
+  background: lime;
+  color: #000000;
+}
+
+.modalContainer--youtube.is-onWall {
+  opacity: 0;
+  pointer-events: none;
+  left: -10000px !important;
+  margin-left: 0 !important;
+}
+
+.modalContainer--youtube.is-heldWork {
+  min-width: 0;
+  max-height: none;
+  margin-left: 0;
+  background: #000;
+  box-shadow: 0px 0px 32px #ff6347;
+}
+
+.modalContainer--youtube.is-heldWork > .modalHeader {
+  display: none;
+}
+
+.modalContainer--youtube.is-heldWork .modalInnerContainer {
+  padding: 0;
+}
+
+.modalContainer--youtube.is-heldWork .yt__player {
+  border: 0;
+}
+
+#galleryWallDom {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+#galleryHandsCanvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 3;
+  pointer-events: none;
+  display: block;
+  background: transparent;
+}
+
+#galleryHandsCanvas[hidden] {
+  display: none !important;
+}
+
+body:not(.gallery3dOpen) #galleryWallDom,
+body:not(.gallery3dOpen) #galleryHandsCanvas {
+  display: none !important;
+}
+
+#galleryWallDom[hidden],
+.galleryYoutubeWall[hidden] {
+  display: none;
+}
+
+.galleryYoutubeWall {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 640px;
+  height: 360px;
+  transform-origin: 0 0;
+  background: #000;
+  overflow: hidden;
+}
+
+.galleryYoutubeWall iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  pointer-events: none;
+}
+
 @media (max-width: 700px) {
   .modalContainer--youtube {
     left: 2%;

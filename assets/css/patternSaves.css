@@ -11,7 +11,15 @@
 .modalContainer--youtube,
 .modalContainer--youtube *,
 .modalContainer--mixer,
-.modalContainer--mixer * {
+.modalContainer--mixer *,
+.modalContainer--sandin,
+.modalContainer--sandin *,
+.modalContainer--sandinMonitor,
+.modalContainer--sandinMonitor *,
+.modalContainer--waaavesApp,
+.modalContainer--waaavesApp *,
+.modalContainer--waaavesMonitor,
+.modalContainer--waaavesMonitor * {
   font-family: "MingLiU", serif;
   font-style: italic !important;
   font-weight: bold !important;
@@ -22,7 +30,11 @@
 .modalContainer--bassSynth,
 .modalContainer--sampler,
 .modalContainer--youtube,
-.modalContainer--mixer {
+.modalContainer--mixer,
+.modalContainer--sandin,
+.modalContainer--sandinMonitor,
+.modalContainer--waaavesApp,
+.modalContainer--waaavesMonitor {
   --lime-text: lime;
   color: var(--lime-text, lime);
 }
@@ -34,12 +46,20 @@
 .modalContainer--sampler > .modalHeader,
 .modalContainer--youtube > .modalHeader,
 .modalContainer--mixer > .modalHeader,
+.modalContainer--sandin > .modalHeader,
+.modalContainer--sandinMonitor > .modalHeader,
+.modalContainer--waaavesApp > .modalHeader,
+.modalContainer--waaavesMonitor > .modalHeader,
 .modalContainer--drumMachine > .modalHeader .modalTitle,
 .modalContainer--organ > .modalHeader .modalTitle,
 .modalContainer--bassSynth > .modalHeader .modalTitle,
 .modalContainer--sampler > .modalHeader .modalTitle,
 .modalContainer--youtube > .modalHeader .modalTitle,
-.modalContainer--mixer > .modalHeader .modalTitle {
+.modalContainer--mixer > .modalHeader .modalTitle,
+.modalContainer--sandin > .modalHeader .modalTitle,
+.modalContainer--sandinMonitor > .modalHeader .modalTitle,
+.modalContainer--waaavesApp > .modalHeader .modalTitle,
+.modalContainer--waaavesMonitor > .modalHeader .modalTitle {
   color: var(--lime-text, lime) !important;
 }
 
@@ -74,6 +94,13 @@
 .bassSynth input,
 .sampler input,
 .mixer input,
+.sandin button,
+.sandin__wall,
+.sandin__openMonitor,
+.sandin select,
+.sandin label,
+.sandin input,
+.sandin h3,
 .dm__hint,
 .org__hint,
 .bs__hint,
@@ -90,7 +117,10 @@
 .organ .org__btn.is-on,
 .bassSynth .bs__btn.is-on,
 .sampler .sm__btn.is-on,
-.mixer .mx__btn.is-on {
+.mixer .mx__btn.is-on,
+.sandin__transport button.is-on,
+.sandin__seq button.is-on,
+.sandin__wall.is-on {
   color: var(--page-bg, #ffffff);
 }
 

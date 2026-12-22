@@ -44,6 +44,7 @@
     '<button type="button" class="waaavesApp__btn wm__snap">Snap</button>' +
     '<button type="button" class="waaavesApp__btn waaavesApp__rec wm__rec">Record</button>' +
     '<button type="button" class="waaavesApp__btn waaavesApp__loop wm__loop">Loop</button>' +
+    '<button type="button" class="waaavesApp__btn waaavesApp__wall wm__wall">Wall</button>' +
     '<button type="button" class="waaavesApp__btn wm__full">Full</button>' +
     '<button type="button" class="waaavesApp__btn wm__reset">Reset</button>' +
     "</div>" +
@@ -86,6 +87,7 @@
     $wm.find(".wm__loop").on("click", function () {
       if (window.WaaavesLoop) window.WaaavesLoop.run();
     });
+    $wm.find(".wm__wall").on("click", function () { core().toggleWall(); });
     $wm.find(".wm__full").on("click", function () { core().fullscreen(); });
     $wm.find(".wm__reset").on("click", function () { core().resetAll(); });
     $wm.find(".wm__handle").on("click", function () {
@@ -157,6 +159,11 @@
 
   function close() {
     if (!$wm) return;
+    if (core().toggleWall && window.LandBuoyGalleryPlaygroundHung && window.LandBuoyGalleryPlaygroundHung()) {
+      core().toggleWall();
+    } else if (core().watchOutput) {
+      core().watchOutput(false);
+    }
     core().stop();
     $wm.hide();
   }

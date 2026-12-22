@@ -22,16 +22,18 @@
   ></script>
   <!-- jQuery UI Touch Punch - enables touch support for draggable -->
   <script src="https://cdn.jsdelivr.net/npm/jquery-ui-touch-punch@0.2.3/jquery.ui.touch-punch.min.js"></script>
-  <link rel="stylesheet" type="text/css" href="style.css" />
-  <link rel="stylesheet" type="text/css" href="assets/css/waaaves.css" />
-  <link rel="stylesheet" type="text/css" href="assets/css/waaavesMobile.css" />
+  <link rel="stylesheet" type="text/css" href="style.css?v=6" />
+  <link rel="stylesheet" type="text/css" href="assets/css/waaaves.css?v=5" />
+  <link rel="stylesheet" type="text/css" href="assets/css/waaavesMobile.css?v=2" />
   <link rel="stylesheet" type="text/css" href="assets/css/drumMachine.css" />
   <link rel="stylesheet" type="text/css" href="assets/css/organ.css" />
   <link rel="stylesheet" type="text/css" href="assets/css/bassSynth.css" />
   <link rel="stylesheet" type="text/css" href="assets/css/sampler.css" />
-  <link rel="stylesheet" type="text/css" href="assets/css/youtube.css" />
+  <link rel="stylesheet" type="text/css" href="assets/css/youtube.css?v=8" />
   <link rel="stylesheet" type="text/css" href="assets/css/mixer.css" />
-  <link rel="stylesheet" type="text/css" href="assets/css/patternSaves.css" />
+  <link rel="stylesheet" type="text/css" href="assets/css/sandin.css?v=5" />
+  <link rel="stylesheet" type="text/css" href="assets/css/patternSaves.css?v=7" />
+  <link rel="stylesheet" type="text/css" href="assets/css/gallery3d.css?v=22" />
   
   <!-- Favicon (tab icon) -->
   <link rel="icon" href="assets/img/favicon/favicon.ico" sizes="any" />
@@ -64,19 +66,31 @@
           LAND BUOY
         </div>
       </div>
-      <!-- right of the logo: Video Playground, Mixer (Drums / Bass / Organ are icons in .nav) -->
+      <!-- right of the logo: 3D Gallery. Video Playground and the mixer sit in the module row. -->
       <div class="titleBar__right">
-        <div class="button button--waaavesApp">
-          Video Playground
-        </div>
-        <div class="button button--mixer" role="button" tabindex="0">
-          Audio Mixer
+        <div class="button button--gallery3d" role="button" tabindex="0">3D Gallery</div>
+        <div class="button--galleryHands" role="button" tabindex="0" title="Hands" aria-label="Hands" aria-pressed="false">
+          <img class="button--galleryHands__icon" src="assets/img/hands.png" alt="Hands" />
         </div>
       </div>
     </div>
     
-    <!-- Navigation -->
+    <!-- Navigation: modules on the first row, Play 42 and the tapes on the second -->
     <nav class="nav">
+      <div class="nav__modules">
+      <div
+        class="button--sampler"
+        role="button"
+        tabindex="0"
+        title="Sampler"
+        aria-label="Sampler"
+      >
+        <img
+          class="button--sampler__icon"
+          src="assets/img/sp303.png"
+          alt="Sampler"
+        />
+      </div>
       <div
         class="button--drumMachine"
         role="button"
@@ -116,19 +130,17 @@
           alt="Organ"
         />
       </div>
-      <div
-        class="button--sampler"
-        role="button"
-        tabindex="0"
-        title="Sampler"
-        aria-label="Sampler"
-      >
-        <img
-          class="button--sampler__icon"
-          src="assets/img/sp303.png"
-          alt="Sampler"
-        />
+      <div class="button--mixer" role="button" tabindex="0" title="Audio Mixer" aria-label="Audio Mixer">
+        <img class="button--mixer__icon" src="assets/img/Tascam.png" alt="Audio Mixer" />
       </div>
+      <div class="button--waaavesApp" role="button" tabindex="0" title="Video Playground" aria-label="Video Playground">
+        <img class="button--waaavesApp__icon" src="assets/img/mx50.png" alt="Video Playground" />
+      </div>
+      <div class="button--sandin" role="button" tabindex="0" title="Sandin" aria-label="Sandin">
+        <img class="button--sandin__icon" src="assets/img/crt.png" alt="Sandin" />
+      </div>
+      </div>
+      <div class="nav__extras">
       <div
         class="button--fortytwo"
         role="button"
@@ -155,6 +167,7 @@
           src="assets/img/button/land buoy modals/tape icon 02.png"
           alt="Upload II Thoughts - Album B"
         />
+      </div>
       </div>
     </nav>
 
@@ -516,6 +529,7 @@
       <header class="modalHeader">
         <div class="aquaButton aquaButton--youtube">X</div>
         <h2 class="modalTitle">YouTube</h2>
+        <button type="button" class="yt__btn yt__wall" title="Put this video on a gallery wall">Wall</button>
       </header>
       <div class="modalInnerContainer youtubeMod"></div>
     </div>
@@ -540,6 +554,7 @@
           <button type="button" class="waaavesApp__btn waaavesApp__snap">Snapshot</button>
           <button type="button" class="waaavesApp__btn waaavesApp__rec" title="Record the output to a video file (includes module audio when the shared clock is running)">Record</button>
           <button type="button" class="waaavesApp__btn waaavesApp__loop" title="Record a few seconds of the output and loop it in a temporary window (length is set on the Input page)">Loop</button>
+          <button type="button" class="waaavesApp__btn waaavesApp__wall" title="Put this output on a gallery wall">Wall</button>
           <button type="button" class="waaavesApp__btn waaavesApp__full">Fullscreen</button>
           <button type="button" class="waaavesApp__btn waaavesApp__reset">Reset all</button>
           <span class="waaavesApp__fps"></span>
@@ -547,6 +562,23 @@
       </header>
       <div class="waaavesApp__canvasHost"></div>
       <div class="waaavesApp__barBottom"></div>
+    </div>
+
+    <!-- Sandin video synth: oscillators, ramps, and a colorizer. assets/js/sandin.js -->
+    <div class="modalContainer modalContainer--sandinMonitor">
+      <header class="modalHeader">
+        <div class="aquaButton aquaButton--sandinMonitor">X</div>
+        <h2 class="modalTitle">Sandin Monitor</h2>
+        <button type="button" class="sandin__wall" title="Put this output on a gallery wall">Wall</button>
+      </header>
+      <div class="sandinMonitor__host"></div>
+    </div>
+    <div class="modalContainer modalContainer--sandin">
+      <header class="modalHeader">
+        <div class="aquaButton aquaButton--sandin">X</div>
+        <h2 class="modalTitle">Sandin</h2>
+      </header>
+      <div class="modalInnerContainer sandin"></div>
     </div>
 
     <div class="modalContainer modalContainer--waaavesApp">
@@ -562,21 +594,32 @@
 
   </div>
 
-  <script type="text/javascript" src="assets/js/scripts.js"></script>
+  <div id="galleryHud" hidden>
+    <span class="galleryHud__hint" id="galleryHint">click to look and hear the birds · wasd / arrows to walk · esc frees the mouse for the modules · one door goes back · the other door goes onward</span>
+  </div>
+  <div id="galleryStage"></div>
+  <div id="galleryWallDom" hidden>
+    <div id="galleryYoutubeWall" class="galleryYoutubeWall" hidden></div>
+  </div>
+  <div id="galleryStick" hidden aria-hidden="true"><div id="galleryStickNub"></div></div>
+
+  <script type="text/javascript" src="assets/js/scripts.js?v=8"></script>
   <script type="text/javascript" src="assets/js/sharedClock.js"></script>
   <script type="text/javascript" src="assets/js/sharedAudioBus.js"></script>
   <script type="text/javascript" src="assets/js/patternSaves.js"></script>
-  <script type="text/javascript" src="assets/js/drumMachine.js"></script>
-  <script type="text/javascript" src="assets/js/organ.js"></script>
-  <script type="text/javascript" src="assets/js/bassSynth.js"></script>
-  <script type="text/javascript" src="assets/js/sampler.js"></script>
-  <script type="text/javascript" src="assets/js/youtube.js"></script>
+  <script type="text/javascript" src="assets/js/drumMachine.js?v=2"></script>
+  <script type="text/javascript" src="assets/js/organ.js?v=2"></script>
+  <script type="text/javascript" src="assets/js/bassSynth.js?v=2"></script>
+  <script type="text/javascript" src="assets/js/sampler.js?v=3"></script>
+  <script type="text/javascript" src="assets/js/youtube.js?v=12"></script>
   <script type="text/javascript" src="assets/js/mixer.js"></script>
+  <script type="text/javascript" src="assets/js/sandin.js?v=6"></script>
   <script type="text/javascript" src="assets/js/hausaufgabe.js"></script>
   <script type="text/javascript" src="assets/video/manifest.js"></script>
   <script type="text/javascript" src="assets/js/videoLibrary.js"></script>
-  <script type="text/javascript" src="assets/js/waaaves.js"></script>
-  <script type="text/javascript" src="assets/js/waaavesMobile.js"></script>
+  <script type="text/javascript" src="assets/js/waaaves.js?v=8"></script>
+  <script type="text/javascript" src="assets/js/waaavesMobile.js?v=3"></script>
   <script type="text/javascript" src="assets/js/waaavesLoop.js"></script>
+  <script type="text/javascript" src="assets/js/galleryHost.js?v=30"></script>
 </body>
 </html>

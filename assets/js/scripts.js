@@ -3,9 +3,9 @@ $(document).ready(function () {
   // Draggable modals (the color data and CV modals can only be dragged by their headers,
   // so their text can be selected and their content scrolled; the Video Playground windows are full of
   // sliders, so waaaves.js makes those draggable by their headers itself)
-  $(".modalContainer").not(".modalContainer--colorData, .modalContainer--resume, .modalContainer--waaavesApp, .modalContainer--waaavesMonitor, .modalContainer--drumMachine, .modalContainer--organ, .modalContainer--bassSynth, .modalContainer--sampler, .modalContainer--youtube, .modalContainer--mixer").draggable();
+  $(".modalContainer").not(".modalContainer--colorData, .modalContainer--resume, .modalContainer--waaavesApp, .modalContainer--waaavesMonitor, .modalContainer--drumMachine, .modalContainer--organ, .modalContainer--bassSynth, .modalContainer--sampler, .modalContainer--youtube, .modalContainer--mixer, .modalContainer--sandin, .modalContainer--sandinMonitor").draggable();
   // (drum / organ / bass / sampler / youtube are full of pads and sliders, so they only drag by their headers)
-  $(".modalContainer--colorData, .modalContainer--resume, .modalContainer--drumMachine, .modalContainer--organ, .modalContainer--bassSynth, .modalContainer--sampler, .modalContainer--youtube, .modalContainer--mixer").draggable({ handle: ".modalHeader" });
+  $(".modalContainer--colorData, .modalContainer--resume, .modalContainer--drumMachine, .modalContainer--organ, .modalContainer--bassSynth, .modalContainer--sampler, .modalContainer--youtube, .modalContainer--mixer, .modalContainer--sandin, .modalContainer--sandinMonitor").draggable({ handle: ".modalHeader" });
 
   // Shrink a modal title's font until it fits inside its header.
   // Must run while the modal is visible, because hidden elements have no width.
@@ -62,13 +62,13 @@ $(document).ready(function () {
     }
     if (!fortytwoLoading) {
       $("head").append(
-        '<link rel="stylesheet" type="text/css" href="assets/css/fortytwo.css" />'
+        '<link rel="stylesheet" type="text/css" href="assets/css/fortytwo.css?v=2" />'
       );
       // A plain <script> tag (not $.ajax) so this also works when index.html is
       // opened straight from disk (file://), where XHR is blocked.
       var loaded = $.Deferred();
       var script = document.createElement("script");
-      script.src = "assets/js/fortytwo.js";
+      script.src = "assets/js/fortytwo.js?v=2";
       script.onload = function () {
         loaded.resolve();
       };
@@ -228,6 +228,8 @@ $(document).ready(function () {
     }
     positionNav();
     $(window).on("load resize orientationchange", positionNav);
+    var mixerIcon = document.querySelector(".button--mixer__icon");
+    if (mixerIcon && !mixerIcon.complete) mixerIcon.addEventListener("load", positionNav);
     $(".modalContainer--resume").css("box-shadow", "0px 0px 32px" + c2);
     $(".modalContainer--colorData").css("box-shadow", "0px 0px 32px" + c2);
     $(".modalContainer--uploadIThought").css("box-shadow", "0px 0px 32px" + c2);
@@ -244,6 +246,8 @@ $(document).ready(function () {
     $(".aquaButton--youtube").css("background", c2);
     $(".modalContainer--mixer").css("box-shadow", "0px 0px 32px" + c2);
     $(".aquaButton--mixer").css("background", c2);
+    $(".modalContainer--sandin, .modalContainer--sandinMonitor").css("box-shadow", "0px 0px 32px" + c2);
+    $(".aquaButton--sandin, .aquaButton--sandinMonitor").css("background", c2);
 
     
     
@@ -275,7 +279,7 @@ $(document).ready(function () {
     let dragStarted = false;
     
     // Enhanced mobile dragging with hold-to-drag
-    $(".modalContainer").not(".modalContainer--waaavesApp, .modalContainer--waaavesMonitor, .modalContainer--drumMachine, .modalContainer--organ, .modalContainer--bassSynth, .modalContainer--sampler, .modalContainer--youtube, .modalContainer--mixer").on('touchstart', function(e) {
+    $(".modalContainer").not(".modalContainer--waaavesApp, .modalContainer--waaavesMonitor, .modalContainer--drumMachine, .modalContainer--organ, .modalContainer--bassSynth, .modalContainer--sampler, .modalContainer--youtube, .modalContainer--mixer, .modalContainer--sandin, .modalContainer--sandinMonitor").on('touchstart', function(e) {
         const element = this;
         const $element = $(element);
         
@@ -298,7 +302,7 @@ $(document).ready(function () {
         }, 400); // 400ms hold
     });
     
-    $(".modalContainer").not(".modalContainer--waaavesApp, .modalContainer--waaavesMonitor, .modalContainer--drumMachine, .modalContainer--organ, .modalContainer--bassSynth, .modalContainer--sampler, .modalContainer--youtube, .modalContainer--mixer").on('touchmove', function(e) {
+    $(".modalContainer").not(".modalContainer--waaavesApp, .modalContainer--waaavesMonitor, .modalContainer--drumMachine, .modalContainer--organ, .modalContainer--bassSynth, .modalContainer--sampler, .modalContainer--youtube, .modalContainer--mixer, .modalContainer--sandin, .modalContainer--sandinMonitor").on('touchmove', function(e) {
         const touchCount = e.originalEvent.touches.length;
         
         // Only allow dragging if holding to drag or if already dragging
@@ -311,7 +315,7 @@ $(document).ready(function () {
         }
     });
     
-    $(".modalContainer").not(".modalContainer--waaavesApp, .modalContainer--waaavesMonitor, .modalContainer--drumMachine, .modalContainer--organ, .modalContainer--bassSynth, .modalContainer--sampler, .modalContainer--youtube, .modalContainer--mixer").on('touchend touchcancel', function() {
+    $(".modalContainer").not(".modalContainer--waaavesApp, .modalContainer--waaavesMonitor, .modalContainer--drumMachine, .modalContainer--organ, .modalContainer--bassSynth, .modalContainer--sampler, .modalContainer--youtube, .modalContainer--mixer, .modalContainer--sandin, .modalContainer--sandinMonitor").on('touchend touchcancel', function() {
         const $element = $(this);
         
         // Clear hold timer
@@ -328,7 +332,7 @@ $(document).ready(function () {
     });
     
     // Prevent text selection during drag on mobile
-    $(".modalContainer").not(".modalContainer--waaavesApp, .modalContainer--waaavesMonitor, .modalContainer--drumMachine, .modalContainer--organ, .modalContainer--bassSynth, .modalContainer--sampler, .modalContainer--youtube, .modalContainer--mixer").on('selectstart', function(e) {
+    $(".modalContainer").not(".modalContainer--waaavesApp, .modalContainer--waaavesMonitor, .modalContainer--drumMachine, .modalContainer--organ, .modalContainer--bassSynth, .modalContainer--sampler, .modalContainer--youtube, .modalContainer--mixer, .modalContainer--sandin, .modalContainer--sandinMonitor").on('selectstart', function(e) {
         e.preventDefault();
     });
     

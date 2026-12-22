@@ -902,7 +902,10 @@ $(document).ready(function () {
     html += '<button type="button" class="sm__btn sm__lockMode" title="On: tweaks write p-locks. While playing, records to the playhead step as a soft lock (no audio trig unless Add trigs).">P-Lock</button>';
     html += '<label class="sm__check" title="When on, a recorded lock also places an audio trig. Off: soft locks only — lit steps stay the only audio trigs."><input type="checkbox" class="sm__lockAddTrigs"> Add trigs</label>';
     if (Saves) html += Saves.panelHtml("sm");
-    html += '<button type="button" class="sm__btn sm__youtube sm__youtube--end" title="Open YouTube playlist">Open YouTube</button>';
+    var ytOnWall = window.LandBuoyYouTube && window.LandBuoyYouTube.onWall && window.LandBuoyYouTube.onWall();
+    html += '<button type="button" class="sm__btn sm__youtube sm__youtube--end" title="' +
+      (ytOnWall ? "Open the YouTube monitor" : "Open YouTube playlist") + '">' +
+      (ytOnWall ? "open youtube monitor" : "Open YouTube") + "</button>";
     html += "</div>";
 
     // Track keys — each is a Flex machine
@@ -1431,7 +1434,9 @@ $(document).ready(function () {
     else startRecording(selectedTrack);
   });
 
-  $root.on("click", ".sm__youtube", function () {
+  $root.on("click", ".sm__youtube", function (e) {
+    e.preventDefault();
+    e.stopPropagation();
     if (window.LandBuoyYouTube && window.LandBuoyYouTube.open) window.LandBuoyYouTube.open();
   });
 
