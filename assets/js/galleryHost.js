@@ -31,7 +31,7 @@
         return window.LandBuoyGalleryWorks ? null : loadScript("assets/js/galleryWorks.js");
       })
       .then(function () {
-        return window.LandBuoyGalleryStart ? null : loadScript("assets/js/gallery3d.js?v=50");
+        return window.LandBuoyGalleryStart ? null : loadScript("assets/js/gallery3d.js?v=56");
       });
     return loading;
   }

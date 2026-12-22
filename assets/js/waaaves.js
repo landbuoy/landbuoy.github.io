@@ -1,14 +1,23 @@
 // Happy Triangle Video Playground: a WebGL2 port of the openFrameworks feedback app.
 //
 // Pipeline per frame (30 fps):
-//   mixer (ch1 + ch2 + 4 delayed feedback taps, each with geometry / color / key+mix)
+//   ch1 -> ch1 key -> fb1 key, then a final key lets ch2 through,
+//   ch2 -> ch2 key -> fb2 key, then a final key lets ch3 through,
+//   ch3 -> ch3 key -> fb3 key, then the global feedback key,
+//   each feedback stage with geometry / color / key+mix
 //   -> blur -> sharpen -> canvas, and the result is written (with an x/y skew) into a
-//   30 frame history ring that the feedback taps read from.
+//   30 frame history ring that the feedback channels read from.
 //
-// Inputs (per channel): front / laptop camera, rear camera, or a grab window over this very page, so
-// dragging the page's own modals (their videos, gifs and images) through it moves the picture. The
-// "screen grab" captures the real rendered tab (the browser asks permission); the "page grab" redraws
-// the page's videos, images and modal boxes itself and needs no permission.
+// Inputs (per channel): front / laptop camera, rear camera, the 3D gallery camera, the first person
+// gallery view, a gallery piece taken off the wall, the Sandin monitor, the YouTube monitor, or a grab
+// window over this very page, so dragging the page's own modals (their videos, gifs and images) through
+// it moves the picture. The gallery camera is a second viewpoint in the 3D gallery; its position, aim
+// and field of view are set on the Input page. The first person camera is the walking view, with the
+// hands if they are on and without the page text or icons. A held gallery piece is chosen with the
+// Gallery piece widget, or from the channel list while that piece is off the wall. The "screen grab"
+// captures the real rendered tab (the browser asks permission); the "page grab" redraws the page's
+// videos, images and modal boxes itself and needs no permission. YouTube is an embedded player, so
+// that monitor is read from the same tab capture.
 //
 // Left out from the desktop app: texmod blur/sharpen, pixelate, dither, wipe patterns, masks, NDI, MIDI.
 (function ($) {
@@ -39,7 +48,8 @@
 
   var PI = Math.PI;
 
-  // mix + key parameters; the same for ch2 (mixed over ch1) and the four feedback taps
+  // mix + key parameters; the same for each input channel, each feedback channel,
+  // and the final key that lets the next channel in the chain come through
   function mixKeyParams(tm) {
     var t = tm ? { tm: 1 } : {};
     return [
@@ -52,7 +62,10 @@
       P("chR", "chroma key red", 0, 1, 0.001, 0),
       P("chG", "chroma key green", 0, 1, 0.001, 0),
       P("chB", "chroma key blue", 0, 1, 0.001, 0),
-      P("thresh", "key threshold", 0, 1.8, 0.001, 0, t),
+      P("chTR", "chroma threshold red", 0, 1, 0.001, 0, t),
+      P("chTG", "chroma threshold green", 0, 1, 0.001, 0, t),
+      P("chTB", "chroma threshold blue", 0, 1, 0.001, 0, t),
+      P("thresh", "luma key threshold", 0, 1.8, 0.001, 0, t),
       P("soft", "key softness", 0, 1, 0.001, 0)
     ];
   }
@@ -65,6 +78,7 @@
     TOG("invH", "invert hue", 0),
     TOG("invS", "invert saturation", 0),
     TOG("invB", "invert brightness", 0),
+    TOG("mono", "monochrome", 0),
     TOG("qOn", "quantize brightness", 0),
     P("q", "quantize levels", 1, 64, 1, 16, { nolfo: 1 }),
     TOG("hm", "h mirror", 0),
@@ -133,7 +147,8 @@
       name: "Texmod (picture modulates ~tm)",
       params: [
         P("tmCh1", "ch1 brightness weight", 0, 1, 0.001, 0),
-        P("tmCh2", "ch2 brightness weight", 0, 1, 0.001, 0)
+        P("tmCh2", "ch2 brightness weight", 0, 1, 0.001, 0),
+        P("tmCh3", "ch3 brightness weight", 0, 1, 0.001, 0)
       ]
     }
   ];
@@ -149,14 +164,22 @@
   ];
 
   // Everything starts neutral (mix 0, no geometry or color change), so the picture passes straight
-  // through until you move something. Only the delays differ per tap, so the four taps read
+  // through until you move something. Only the delays differ per feedback channel, so they read
   // different moments of history once you raise their mix.
-  var STAGE_DEFAULTS = [
-    { delay: 0 },
-    { delay: 3 },
-    { delay: 8 },
-    { delay: 16 }
-  ];
+  var FB_STAGES = ["fb1", "fb2", "fb3", "gfb"];
+  // final keys after channel 1 and channel 2: they let the next input channel come through
+  var FINAL_KEYS = ["k1", "k2"];
+  var STAGE_DEFAULTS = {
+    fb1: { delay: 0 },
+    fb2: { delay: 3 },
+    fb3: { delay: 8 },
+    gfb: { delay: 16 }
+  };
+  function stageDelayDefault(key, id) {
+    var m = /^(fb[123]|gfb)\.(\w+)$/.exec(key);
+    if (!m || STAGE_DEFAULTS[m[1]][id] === undefined) return undefined;
+    return STAGE_DEFAULTS[m[1]][id];
+  }
 
   // ---------------------------------------------------------------------
   // State: every numeric / select / toggle control is one object in S
@@ -173,17 +196,22 @@
     S = {};
     order = [];
     var n, i, j, k, g;
-    for (n = 1; n <= 2; n++) {
+    for (n = 1; n <= 3; n++) {
       for (i = 0; i < CH_PARAMS.length; i++) addState("ch" + n + "." + CH_PARAMS[i].id, CH_PARAMS[i]);
     }
     var mk = mixKeyParams(false);
-    for (i = 0; i < mk.length; i++) addState("ch2." + mk[i].id, mk[i]);
-    for (n = 0; n < 4; n++) {
+    for (n = 1; n <= 3; n++) {
+      for (i = 0; i < mk.length; i++) addState("ch" + n + "." + mk[i].id, mk[i]);
+    }
+    for (n = 0; n < FINAL_KEYS.length; n++) {
+      for (i = 0; i < mk.length; i++) addState(FINAL_KEYS[n] + "." + mk[i].id, mk[i]);
+    }
+    for (n = 0; n < FB_STAGES.length; n++) {
       for (g = 0; g < STAGE_GROUPS.length; g++) {
         for (i = 0; i < STAGE_GROUPS[g].params.length; i++) {
           var sp = STAGE_GROUPS[g].params[i];
-          var d = STAGE_DEFAULTS[n][sp.id];
-          addState("fb" + n + "." + sp.id, sp, d);
+          var d = STAGE_DEFAULTS[FB_STAGES[n]][sp.id];
+          addState(FB_STAGES[n] + "." + sp.id, sp, d);
         }
       }
     }
@@ -194,8 +222,8 @@
   function resetAll() {
     for (var i = 0; i < order.length; i++) {
       var o = order[i];
-      var m = /^fb(\d)\.(\w+)$/.exec(o.key);
-      o.v = m && STAGE_DEFAULTS[+m[1]][m[2]] !== undefined ? STAGE_DEFAULTS[+m[1]][m[2]] : o.spec.def;
+      var d = stageDelayDefault(o.key, o.spec.id);
+      o.v = d !== undefined ? d : o.spec.def;
       o.a = 0;
       o.r = 0;
       o.tm = 0;
@@ -309,8 +337,8 @@
     for (var i = 0; i < order.length; i++) {
       var o = order[i];
       var spec = o.spec;
-      var m = /^fb(\d)\.(\w+)$/.exec(o.key);
-      o.v = m && STAGE_DEFAULTS[+m[1]][m[2]] !== undefined ? STAGE_DEFAULTS[+m[1]][m[2]] : spec.def;
+      var d = stageDelayDefault(o.key, spec.id);
+      o.v = d !== undefined ? d : spec.def;
       o.a = 0;
       o.r = 0;
       if (spec.type === "toggle") o.v = Math.random() < 0.12 ? 1 : 0;
@@ -320,8 +348,11 @@
       else if (spec.id === "delay") o.v = spec.def;
       else o.v = randSpan(spec, 0.22);
     }
-    S["fb0.mix"].v = 0.35 + Math.random() * 0.45;
-    S["fb1.mix"].v = Math.random() < 0.7 ? 0.2 + Math.random() * 0.45 : 0;
+    S["ch1.mix"].v = 0;
+    S["ch2.mix"].v = 0;
+    S["ch3.mix"].v = 0;
+    S["fb1.mix"].v = 0.35 + Math.random() * 0.45;
+    S["gfb.mix"].v = Math.random() < 0.7 ? 0.2 + Math.random() * 0.45 : 0;
     S["ch1.scale"].v = 0.85 + Math.random() * 0.4;
   }
 
@@ -431,7 +462,7 @@
     "float wrap1(float v){ if (v < 0.0) v = 1.0 - abs(v); if (v > 1.0) v = fract(v); return v; }\n" +
     "float fold1(float v){ if (v < 0.0) v = abs(v); if (v > 1.0) v = 1.0 - fract(v); if (v < 0.0) v = abs(v); return v; }\n" +
     "float ovf(float v, int mode){ if (mode == 0) return clamp(v, 0.0, 1.0); if (mode == 1) return wrap1(v); return fold1(v); }\n" +
-    "vec4 mixKey(vec4 fg, vec4 bg, float amount, int mode, float thresh, float soft, vec3 keyV, int ord, int ov){\n" +
+    "vec4 mixKey(vec4 fg, vec4 bg, float amount, int mode, float thresh, float soft, vec3 keyV, int keyMode, vec3 chThr, int ord, int ov){\n" +
     "  if (ord == 1) { vec4 d = fg; fg = bg; bg = d; }\n" +
     "  vec4 o = vec4(0.0, 0.0, 0.0, 1.0);\n" +
     "  if (mode == 0) o = mix(fg, bg, amount);\n" +
@@ -442,8 +473,16 @@
     "  if (ov == 0) o.rgb = clamp(o.rgb, 0.0, 1.0);\n" +
     "  else if (ov == 1) o.rgb = vec3(wrap1(o.r), wrap1(o.g), wrap1(o.b));\n" +
     "  else o.rgb = vec3(fold1(o.r), fold1(o.g), fold1(o.b));\n" +
-    "  float dist = distance(keyV, fg.rgb);\n" +
-    "  if (dist < thresh) o = mix(bg, o, soft * abs(1.0 - (dist - thresh)));\n" +
+    "  if (keyMode == 1) {\n" +
+    "    vec3 dlt = abs(fg.rgb - keyV);\n" +
+    "    if (dlt.r <= chThr.r && dlt.g <= chThr.g && dlt.b <= chThr.b) {\n" +
+    "      float edge = max(max(chThr.r > 0.0 ? dlt.r / chThr.r : 0.0, chThr.g > 0.0 ? dlt.g / chThr.g : 0.0), chThr.b > 0.0 ? dlt.b / chThr.b : 0.0);\n" +
+    "      o = mix(bg, o, soft * edge);\n" +
+    "    }\n" +
+    "  } else {\n" +
+    "    float dist = distance(keyV, fg.rgb);\n" +
+    "    if (dist < thresh) o = mix(bg, o, soft * abs(1.0 - (dist - thresh)));\n" +
+    "  }\n" +
     "  o.a = 1.0; return o; }\n" +
     "vec2 rotateC(vec2 c, float th, int mode){ vec2 sz = vec2(width, height); vec2 cc; vec2 r;\n" +
     "  if (mode == 0) { cc = c - sz * 0.5; r = vec2(cc.x*cos(th) - cc.y*sin(th), cc.x*sin(th) + cc.y*cos(th)); return r + sz * 0.5; }\n" +
@@ -469,7 +508,7 @@
     "vec2 mirrorCoord(vec2 c){ if (c.x > width) c.x = width - mod(c.x, width); if (c.y > height) c.y = height - mod(c.y, height);\n" +
     "  return vec2(abs(c.x), abs(c.y)); }\n" +
     // channel input: cover-fit the source (or a cropped part of it) into the frame
-    "vec4 chProc(sampler2D t, vec2 cover, vec4 rect, float flipx, float scale, vec3 att, vec3 inv, float qOn, float q, float hm, float vm, out float bri){\n" +
+    "vec4 chProc(sampler2D t, vec2 cover, vec4 rect, float flipx, float scale, vec3 att, vec3 inv, float qOn, float q, float hm, float vm, float mono, out float bri){\n" +
     "  vec2 sz = vec2(width, height); vec2 c = vPix;\n" +
     "  if (hm > 0.5 && c.x > width * 0.5) c.x = abs(width - c.x);\n" +
     "  if (vm > 0.5 && c.y > height * 0.5) c.y = abs(height - c.y);\n" +
@@ -481,7 +520,9 @@
     "  vec3 h = rgb2hsv(col.rgb); h *= (1.0 + att);\n" +
     "  if (inv.x > 0.5) h.x = 1.0 - h.x; if (inv.y > 0.5) h.y = 1.0 - h.y; if (inv.z > 0.5) h.z = 1.0 - h.z;\n" +
     "  if (qOn > 0.5) h.z = colorQuantize(h.z, q, 1.0 / max(q, 1.0));\n" +
-    "  bri = h.z; return vec4(hsv2rgb(h), 1.0); }\n";
+    "  vec3 rgb = hsv2rgb(h);\n" +
+    "  if (mono > 0.5) { float y = dot(rgb, vec3(0.299, 0.587, 0.114)); rgb = vec3(y); }\n" +
+    "  bri = mono > 0.5 ? rgb.r : h.z; return vec4(rgb, 1.0); }\n";
 
   // Every control that reaches the mixer shader, in a fixed order. They are all packed into ONE array of
   // vec4 (uniform vec4 U[n]) instead of a few hundred separate float uniforms: a phone GPU allows only
@@ -498,14 +539,17 @@
       if (spec.tm) list.push({ name: prefix + "tm_" + spec.id, key: key, tm: true, px: spec.px });
     }
     var n, i, g;
-    for (n = 1; n <= 2; n++) {
+    for (n = 1; n <= 3; n++) {
       CH_PARAMS.forEach(function (p) { add("ch" + n + "_", "ch" + n + "." + p.id, p); });
+      mixKeyParams(false).forEach(function (p) { add("ch" + n + "_", "ch" + n + "." + p.id, p); });
     }
-    mixKeyParams(false).forEach(function (p) { add("ch2_", "ch2." + p.id, p); });
-    for (n = 0; n < 4; n++) {
+    FINAL_KEYS.forEach(function (id) {
+      mixKeyParams(false).forEach(function (p) { add(id + "_", id + "." + p.id, p); });
+    });
+    for (n = 0; n < FB_STAGES.length; n++) {
       for (g = 0; g < STAGE_GROUPS.length; g++) {
         for (i = 0; i < STAGE_GROUPS[g].params.length; i++) {
-          add("fb" + n + "_", "fb" + n + "." + STAGE_GROUPS[g].params[i].id, STAGE_GROUPS[g].params[i]);
+          add(FB_STAGES[n] + "_", FB_STAGES[n] + "." + STAGE_GROUPS[g].params[i].id, STAGE_GROUPS[g].params[i]);
         }
       }
     }
@@ -522,19 +566,19 @@
     return s;
   }
 
-  function stageGLSL(i) {
-    var Pf = "fb" + i + "_";
-    function E(id) {
+  function stageGLSL(id) {
+    var Pf = id + "_";
+    function E(idName) {
       var spec = null;
       STAGE_GROUPS.forEach(function (g) {
-        g.params.forEach(function (p) { if (p.id === id) spec = p; });
+        g.params.forEach(function (p) { if (p.id === idName) spec = p; });
       });
-      return spec && spec.tm ? "(" + Pf + id + " + " + Pf + "tm_" + id + " * tex)" : Pf + id;
+      return spec && spec.tm ? "(" + Pf + idName + " + " + Pf + "tm_" + idName + " * tex)" : Pf + idName;
     }
-    function I(id) { return "int(" + Pf + id + " + 0.5)"; }
+    function I(idName) { return "int(" + Pf + idName + " + 0.5)"; }
     return (
-      "vec4 stage" + i + "(vec4 acc, float b1, float b2){\n" +
-      "  float tex = " + Pf + "tmCh1 * b1 + " + Pf + "tmCh2 * b2;\n" +
+      "vec4 stage_" + id + "(vec4 acc, float b1, float b2, float b3){\n" +
+      "  float tex = " + Pf + "tmCh1 * b1 + " + Pf + "tmCh2 * b2 + " + Pf + "tmCh3 * b3;\n" +
       "  vec2 sz = vec2(width, height); vec2 center = sz * 0.5; vec2 c = vPix;\n" +
       "  c = kaleidoscopeC(c, " + Pf + "kSeg, " + E("kSlice") + ");\n" +
       "  c -= center; c = c * " + E("zoom") + " + vec2(" + E("offX") + ", " + E("offY") + ") + center;\n" +
@@ -545,7 +589,7 @@
       "  c = fisheyeC(c, " + E("fishAmt") + ", vec2(" + Pf + "fishX, " + Pf + "fishY));\n" +
       "  c = spiralC(c, " + Pf + "spAmt, " + E("spAng") + ", vec2(" + Pf + "spX, " + Pf + "spY));\n" +
       "  if (" + I("tor") + " == 1) c = wrapCoord(c); else if (" + I("tor") + " == 2) c = mirrorCoord(c);\n" +
-      "  vec4 col = texture(fb" + i + ", c / sz);\n" +
+      "  vec4 col = texture(" + id + "Tex, c / sz);\n" +
       "  if (abs(c.x - width * 0.5) >= width * 0.5 || abs(c.y - height * 0.5) >= height * 0.5) col = vec4(0.0, 0.0, 0.0, 1.0);\n" +
       "  vec3 h = rgb2hsv(col.rgb);\n" +
       "  h.x = hueShaper(h.x, " + E("shaper") + ");\n" +
@@ -559,24 +603,41 @@
       "  col = vec4(hsv2rgb(h), 1.0);\n" +
       "  vec3 keyV = vec3(" + E("luma") + ");\n" +
       "  if (" + I("keyMode") + " == 1) keyV = vec3(" + Pf + "chR, " + Pf + "chG, " + Pf + "chB);\n" +
-      "  return mixKey(acc, col, " + E("mix") + ", " + I("mixType") + ", " + E("thresh") + ", " + Pf + "soft, keyV, " + I("keyOrder") + ", " + I("mixOv") + ");\n}\n"
+      "  return mixKey(acc, col, " + E("mix") + ", " + I("mixType") + ", " + E("thresh") + ", " + Pf + "soft, keyV, " + I("keyMode") + ", vec3(" + E("chTR") + ", " + E("chTG") + ", " + E("chTB") + "), " + I("keyOrder") + ", " + I("mixOv") + ");\n}\n"
+    );
+  }
+
+  function chProcCall(n) {
+    var p = "ch" + n + "_";
+    return "  vec4 c" + n + " = chProc(ch" + n + "Tex, ch" + n + "Cover, ch" + n + "Rect, " + p + "flip, " + p + "scale, vec3(" + p + "attH, " + p + "attS, " + p + "attB), vec3(" + p + "invH, " + p + "invS, " + p + "invB), " + p + "qOn, " + p + "q, " + p + "hm, " + p + "vm, " + p + "mono, b" + n + ");\n";
+  }
+  function keyCall(prefix, fg, bg, dst) {
+    var p = prefix + "_";
+    return (
+      "  keyV = vec3(" + p + "luma); if (int(" + p + "keyMode + 0.5) == 1) keyV = vec3(" + p + "chR, " + p + "chG, " + p + "chB);\n" +
+      "  " + dst + " = mixKey(" + fg + ", " + bg + ", " + p + "mix, int(" + p + "mixType + 0.5), " + p + "thresh, " + p + "soft, keyV, int(" + p + "keyMode + 0.5), vec3(" + p + "chTR, " + p + "chTG, " + p + "chTB), int(" + p + "keyOrder + 0.5), int(" + p + "mixOv + 0.5));\n"
     );
   }
 
   function buildMixerFrag() {
     var s = "#version 300 es\nprecision highp float;\nprecision highp sampler2D;\n";
-    s += "uniform sampler2D ch1Tex; uniform sampler2D ch2Tex; uniform sampler2D fb0; uniform sampler2D fb1; uniform sampler2D fb2; uniform sampler2D fb3;\n";
-    s += "uniform vec2 ch1Cover; uniform vec4 ch1Rect; uniform vec2 ch2Cover; uniform vec4 ch2Rect;\n";
+    s += "uniform sampler2D ch1Tex; uniform sampler2D ch2Tex; uniform sampler2D ch3Tex; uniform sampler2D fb1Tex; uniform sampler2D fb2Tex; uniform sampler2D fb3Tex; uniform sampler2D gfbTex;\n";
+    s += "uniform vec2 ch1Cover; uniform vec4 ch1Rect; uniform vec2 ch2Cover; uniform vec4 ch2Rect; uniform vec2 ch3Cover; uniform vec4 ch3Rect;\n";
     s += uniformDecls();
     s += MIXER_COMMON;
-    for (var i = 0; i < 4; i++) s += stageGLSL(i);
+    FB_STAGES.forEach(function (id) { s += stageGLSL(id); });
     s +=
-      "void main(){ float b1; float b2;\n" +
-      "  vec4 c1 = chProc(ch1Tex, ch1Cover, ch1Rect, ch1_flip, ch1_scale, vec3(ch1_attH, ch1_attS, ch1_attB), vec3(ch1_invH, ch1_invS, ch1_invB), ch1_qOn, ch1_q, ch1_hm, ch1_vm, b1);\n" +
-      "  vec4 c2 = chProc(ch2Tex, ch2Cover, ch2Rect, ch2_flip, ch2_scale, vec3(ch2_attH, ch2_attS, ch2_attB), vec3(ch2_invH, ch2_invS, ch2_invB), ch2_qOn, ch2_q, ch2_hm, ch2_vm, b2);\n" +
-      "  vec3 keyV = vec3(ch2_luma); if (int(ch2_keyMode + 0.5) == 1) keyV = vec3(ch2_chR, ch2_chG, ch2_chB);\n" +
-      "  vec4 acc = mixKey(c1, c2, ch2_mix, int(ch2_mixType + 0.5), ch2_thresh, ch2_soft, keyV, int(ch2_keyOrder + 0.5), int(ch2_mixOv + 0.5));\n" +
-      "  acc = stage0(acc, b1, b2); acc = stage1(acc, b1, b2); acc = stage2(acc, b1, b2); acc = stage3(acc, b1, b2);\n" +
+      "void main(){ float b1; float b2; float b3; vec3 keyV; vec4 acc; vec4 keyed;\n" +
+      chProcCall(1) + chProcCall(2) + chProcCall(3) +
+      keyCall("ch1", "c1", "vec4(0.0, 0.0, 0.0, 1.0)", "acc") +
+      "  acc = stage_fb1(acc, b1, b2, b3);\n" +
+      keyCall("ch2", "c2", "vec4(0.0, 0.0, 0.0, 1.0)", "keyed") +
+      keyCall("k1", "acc", "keyed", "acc") +
+      "  acc = stage_fb2(acc, b1, b2, b3);\n" +
+      keyCall("ch3", "c3", "vec4(0.0, 0.0, 0.0, 1.0)", "keyed") +
+      keyCall("k2", "acc", "keyed", "acc") +
+      "  acc = stage_fb3(acc, b1, b2, b3);\n" +
+      "  acc = stage_gfb(acc, b1, b2, b3);\n" +
       "  outColor = vec4(acc.rgb, 1.0); }\n";
     return s;
   }
@@ -586,9 +647,9 @@
   // ---------------------------------------------------------------------
   var G = null; // live GL state, null while the app is closed
   var sources = {}; // key -> { key, video, stream, tex, w, h, lastT, users }
-  var chan = [null, { want: "cam-user", key: "none", src: null, token: 0 }, { want: "none", key: "none", src: null, token: 0 }];
-  // one grab frame per channel (index 1 and 2), in page pixels
-  var grabs = [null, { x: 80, y: 140, w: 400, h: 300 }, { x: 520, y: 220, w: 400, h: 300 }];
+  var chan = [null, { want: "cam-user", key: "none", src: null, token: 0 }, { want: "none", key: "none", src: null, token: 0 }, { want: "none", key: "none", src: null, token: 0 }];
+  // one grab frame per channel (index 1, 2 and 3), in page pixels
+  var grabs = [null, { x: 80, y: 140, w: 400, h: 300 }, { x: 520, y: 220, w: 400, h: 300 }, { x: 200, y: 300, w: 400, h: 300 }];
   var $app, $monitor, $host, $status;
   var paused = false;
   var snapshotNext = false;
@@ -708,7 +769,7 @@
     // sampler units for the mixer
     var m = G.progs.mixer;
     gl.useProgram(m.p);
-    ["ch1Tex", "ch2Tex", "fb0", "fb1", "fb2", "fb3"].forEach(function (n, i) {
+    ["ch1Tex", "ch2Tex", "ch3Tex", "fb1Tex", "fb2Tex", "fb3Tex", "gfbTex"].forEach(function (n, i) {
       gl.uniform1i(gl.getUniformLocation(m.p, n), i);
     });
     ["blur", "sharpen", "skew", "show"].forEach(function (n) {
@@ -845,7 +906,7 @@
 
     // sources -> textures
     var done = {};
-    for (var n = 1; n <= 2; n++) {
+    for (var n = 1; n <= 3; n++) {
       var s = chan[n].src;
       if (s && !done[s.key]) {
         uploadSource(s);
@@ -854,6 +915,7 @@
     }
     var v1 = channelView(1);
     var v2 = channelView(2);
+    var v3 = channelView(3);
 
     // mixer
     var pr = G.progs.mixer;
@@ -861,10 +923,11 @@
     target(G.draw);
     bindTex(0, v1.tex);
     bindTex(1, v2.tex);
-    for (var k = 0; k < 4; k++) {
-      var d = Math.round(ev(S["fb" + k + ".delay"]));
+    bindTex(2, v3.tex);
+    for (var k = 0; k < FB_STAGES.length; k++) {
+      var d = Math.round(ev(S[FB_STAGES[k] + ".delay"]));
       var idx = (((G.head - 1 - d) % HIST) + HIST) % HIST;
-      bindTex(2 + k, G.hist[idx].tex);
+      bindTex(3 + k, G.hist[idx].tex);
     }
     setU(gl, pr, "width", W);
     setU(gl, pr, "height", H);
@@ -872,6 +935,8 @@
     setU(gl, pr, "ch1Rect", v1.rect);
     setU(gl, pr, "ch2Cover", v2.cover);
     setU(gl, pr, "ch2Rect", v2.rect);
+    setU(gl, pr, "ch3Cover", v3.cover);
+    setU(gl, pr, "ch3Rect", v3.rect);
     var ub = G.ubuf;
     for (var u = 0; u < G.uniforms.length; u++) {
       var it = G.uniforms[u];
@@ -1169,7 +1234,7 @@
   }
 
   // ---------------------------------------------------------------------
-  // Sources: cameras, screen grab, page grab
+  // Sources: cameras, Sandin monitor, YouTube monitor, screen grab, page grab
   // ---------------------------------------------------------------------
   function setStatus(msg) {
     if ($status) $status.text(msg || "");
@@ -1199,6 +1264,7 @@
   } catch (e) {}
   var camSelectEl = null;
   var HAS_DISPLAY_CAPTURE = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+  var tabCap = null; // shared tab capture for the screen grab and the YouTube monitor
 
   // getUserMedia with a time limit (an embedded browser that cannot show the permission prompt never answers)
   function gum(constraints) {
@@ -1340,7 +1406,7 @@
   // reopen the cameras that are in use, e.g. after a different camera device was chosen
   function restartCameras() {
     var affected = [];
-    [1, 2].forEach(function (n) {
+    [1, 2, 3].forEach(function (n) {
       var c = chan[n];
       if (c.want === "cam-user" || c.want === "cam-env") {
         affected.push([n, c.want]);
@@ -1463,6 +1529,238 @@
     return { key: "pagegrab#" + n, video: null, canvas: cv, update: update, stream: null, hidden: false };
   }
 
+  function makeSandinSource() {
+    var cv = document.createElement("canvas");
+    cv.width = 640;
+    cv.height = 360;
+    var ctx = cv.getContext("2d");
+    function update() {
+      var src = window.LandBuoySandin && window.LandBuoySandin.outputCanvas ? window.LandBuoySandin.outputCanvas() : null;
+      if (!src || !src.width || !src.height) return;
+      if (cv.width !== src.width || cv.height !== src.height) {
+        cv.width = src.width;
+        cv.height = src.height;
+      }
+      ctx.drawImage(src, 0, 0);
+    }
+    update();
+    return { key: "sandin", video: null, canvas: cv, update: update, stream: null, hidden: false };
+  }
+
+  function makeGalleryCamSource() {
+    var cv = document.createElement("canvas");
+    cv.width = 640;
+    cv.height = 480;
+    var ctx = cv.getContext("2d");
+    function update() {
+      var src = window.LandBuoyGalleryShot && window.LandBuoyGalleryShot.outputCanvas
+        ? window.LandBuoyGalleryShot.outputCanvas()
+        : null;
+      if (!src || !src.width || !src.height) return;
+      if (cv.width !== src.width || cv.height !== src.height) {
+        cv.width = src.width;
+        cv.height = src.height;
+      }
+      ctx.drawImage(src, 0, 0);
+      syncGalleryCamUI();
+    }
+    update();
+    return { key: "gallerycam", video: null, canvas: cv, update: update, stream: null, hidden: false };
+  }
+
+  function openGalleryCamera() {
+    if (!window.LandBuoyGalleryEnter) {
+      return Promise.reject(new Error("The 3D gallery is not available."));
+    }
+    return window.LandBuoyGalleryEnter().then(function () {
+      if (!window.LandBuoyGalleryShot) throw new Error("The gallery camera is not available.");
+      window.LandBuoyGalleryShot.setActive(true);
+    });
+  }
+
+  function makeGalleryViewSource() {
+    var cv = document.createElement("canvas");
+    cv.width = 640;
+    cv.height = 480;
+    var ctx = cv.getContext("2d");
+    function update() {
+      var src = window.LandBuoyGalleryView && window.LandBuoyGalleryView.outputCanvas
+        ? window.LandBuoyGalleryView.outputCanvas()
+        : null;
+      if (!src || !src.width || !src.height) return;
+      if (cv.width !== src.width || cv.height !== src.height) {
+        cv.width = src.width;
+        cv.height = src.height;
+      }
+      ctx.drawImage(src, 0, 0);
+    }
+    update();
+    return { key: "galleryview", video: null, canvas: cv, update: update, stream: null, hidden: false };
+  }
+
+  function openGalleryView() {
+    if (!window.LandBuoyGalleryEnter) {
+      return Promise.reject(new Error("The 3D gallery is not available."));
+    }
+    return window.LandBuoyGalleryEnter().then(function () {
+      if (!window.LandBuoyGalleryView) throw new Error("The first person camera is not available.");
+      window.LandBuoyGalleryView.setActive(true);
+    });
+  }
+
+  function makeGalleryWorkSource(n) {
+    var cv = document.createElement("canvas");
+    cv.width = 640;
+    cv.height = 480;
+    var ctx = cv.getContext("2d");
+    function update() {
+      var media = window.LandBuoyGalleryWorkInput && window.LandBuoyGalleryWorkInput.media
+        ? window.LandBuoyGalleryWorkInput.media(n)
+        : null;
+      if (!media) return;
+      var w = media.videoWidth || media.naturalWidth;
+      var h = media.videoHeight || media.naturalHeight;
+      if (!w || !h) return;
+      if (cv.width !== w || cv.height !== h) {
+        cv.width = w;
+        cv.height = h;
+      }
+      ctx.drawImage(media, 0, 0, w, h);
+    }
+    update();
+    return { key: "gallerywork#" + n, video: null, canvas: cv, update: update, stream: null, hidden: false };
+  }
+
+  function openGalleryWork(n) {
+    var input = window.LandBuoyGalleryWorkInput;
+    if (!input || !input.ensureAssigned) {
+      return Promise.reject(new Error("The gallery piece input is not available."));
+    }
+    var ready = input.piece && input.piece(n)
+      ? input.ensureAssigned(n)
+      : (window.LandBuoyGalleryEnter
+        ? window.LandBuoyGalleryEnter().then(function () { return input.ensureAssigned(n); })
+        : Promise.reject(new Error("The 3D gallery is not available.")));
+    return ready.then(function () {
+      if (!input.media(n)) throw new Error("Take a piece off the wall first.");
+    });
+  }
+
+  function visibleRect(el) {
+    if (!el) return null;
+    var cs = window.getComputedStyle(el);
+    if (cs.display === "none" || cs.visibility === "hidden") return null;
+    var r = el.getBoundingClientRect();
+    if (r.width < 8 || r.height < 8) return null;
+    return r;
+  }
+
+  function youtubePictureRect() {
+    var wall = document.getElementById("galleryYoutubeWall");
+    if (wall && !wall.hidden) {
+      var wallRect = visibleRect(wall.querySelector("iframe") || wall);
+      if (wallRect) return wallRect;
+    }
+    var modal = document.querySelector(".modalContainer--youtube");
+    if (!modal) return null;
+    return visibleRect(modal.querySelector("iframe") || modal.querySelector(".yt__player") || modal);
+  }
+
+  function makeYouTubeSource(video) {
+    var cv = document.createElement("canvas");
+    cv.width = 640;
+    cv.height = 360;
+    var ctx = cv.getContext("2d");
+    function update() {
+      var r = youtubePictureRect();
+      var vw = video.videoWidth;
+      var vh = video.videoHeight;
+      if (!r || !vw || !vh) return;
+      var sx = (r.left / Math.max(window.innerWidth, 1)) * vw;
+      var sy = (r.top / Math.max(window.innerHeight, 1)) * vh;
+      var sw = (r.width / Math.max(window.innerWidth, 1)) * vw;
+      var sh = (r.height / Math.max(window.innerHeight, 1)) * vh;
+      if (sx < 0) { sw += sx; sx = 0; }
+      if (sy < 0) { sh += sy; sy = 0; }
+      if (sx + sw > vw) sw = vw - sx;
+      if (sy + sh > vh) sh = vh - sy;
+      if (sw < 2 || sh < 2) return;
+      var w = 640;
+      var h = Math.max(2, Math.round(w * (r.height / Math.max(r.width, 1))));
+      if (cv.width !== w || cv.height !== h) {
+        cv.width = w;
+        cv.height = h;
+      }
+      ctx.drawImage(video, sx, sy, sw, sh, 0, 0, w, h);
+    }
+    return { key: "youtube", video: null, canvas: cv, update: update, stream: null, hidden: false, tabShare: true };
+  }
+
+  function acquireTabCapture() {
+    if (tabCap) {
+      tabCap.users++;
+      return Promise.resolve(tabCap);
+    }
+    if (!HAS_DISPLAY_CAPTURE) {
+      return Promise.reject(new Error("Tab capture is not available in this browser (desktop browsers only)."));
+    }
+    return navigator.mediaDevices
+      .getDisplayMedia({
+        video: { frameRate: 30, cursor: "never" },
+        audio: false,
+        preferCurrentTab: true,
+        selfBrowserSurface: "include",
+        surfaceSwitching: "exclude"
+      })
+      .then(function (stream) {
+        var track = stream.getVideoTracks()[0];
+        var surface = track.getSettings && track.getSettings().displaySurface;
+        var v = hiddenVideo();
+        v.srcObject = stream;
+        track.addEventListener("ended", function () {
+          var cap = tabCap;
+          tabCap = null;
+          if (cap && cap.video) {
+            cap.video.srcObject = null;
+            if (cap.video.parentNode) cap.video.parentNode.removeChild(cap.video);
+          }
+          dropSourceEverywhere("screen");
+          dropSourceEverywhere("youtube");
+        });
+        return v.play().then(function () {
+          if (surface && surface !== "browser") {
+            setStatus('Tip: choose "This tab" in the share dialog so the capture lines up with the page.');
+          }
+          tabCap = { stream: stream, video: v, users: 1 };
+          return tabCap;
+        });
+      })
+      .catch(function (err) {
+        var name = err && err.name;
+        var msg;
+        if (name === "NotAllowedError") {
+          msg = "Tab capture was blocked. Choose the YouTube monitor or screen grab again and allow this tab.";
+        } else if (name === "NotSupportedError" || name === "NotFoundError") {
+          msg = "This browser could not capture the tab. Open the page in Chrome or Edge, then pick This tab in the share dialog.";
+        } else {
+          msg = (err && err.message) || "Could not capture this tab.";
+        }
+        throw new Error(msg);
+      });
+  }
+
+  function releaseTabCapture() {
+    if (!tabCap) return;
+    tabCap.users--;
+    if (tabCap.users > 0) return;
+    tabCap.stream.getTracks().forEach(function (t) { t.stop(); });
+    if (tabCap.video) {
+      tabCap.video.srcObject = null;
+      if (tabCap.video.parentNode) tabCap.video.parentNode.removeChild(tabCap.video);
+    }
+    tabCap = null;
+  }
+
   function acquire(key) {
     if (sources[key]) {
       sources[key].users++;
@@ -1488,30 +1786,34 @@
           });
         });
     } else if (key === "screen") {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
-        return Promise.reject(new Error("Screen grab is not available in this browser (desktop browsers only)."));
+      p = acquireTabCapture().then(function (tab) {
+        return { key: key, video: tab.video, stream: null, hidden: false, tabShare: true };
+      });
+    } else if (key === "sandin") {
+      if (!window.LandBuoySandin || !window.LandBuoySandin.outputCanvas) {
+        return Promise.reject(new Error("The Sandin monitor is not available."));
       }
-      p = navigator.mediaDevices
-        .getDisplayMedia({
-          video: { frameRate: 30, cursor: "never" },
-          audio: false,
-          preferCurrentTab: true,
-          selfBrowserSurface: "include",
-          surfaceSwitching: "exclude"
-        })
-        .then(function (stream) {
-          var track = stream.getVideoTracks()[0];
-          var surface = track.getSettings && track.getSettings().displaySurface;
-          var v = hiddenVideo();
-          v.srcObject = stream;
-          track.addEventListener("ended", function () { dropSourceEverywhere("screen"); });
-          return v.play().then(function () {
-            if (surface && surface !== "browser") {
-              setStatus('Tip: choose "This tab" in the share dialog so the grab frame lines up with the page.');
-            }
-            return { key: key, video: v, stream: stream, hidden: true };
-          });
-        });
+      if (window.LandBuoySandin.open) window.LandBuoySandin.open();
+      p = Promise.resolve(makeSandinSource());
+    } else if (key.indexOf("sandinloop#") === 0) {
+      var loopN = parseInt(key.slice(11), 10);
+      var loopVideo = window.LandBuoySandinLoop && window.LandBuoySandinLoop.video ? window.LandBuoySandinLoop.video(loopN) : null;
+      if (!loopVideo) {
+        return Promise.reject(new Error("Record a Sandin loop for channel " + loopN + " first."));
+      }
+      p = Promise.resolve({ key: key, video: loopVideo, stream: null, hidden: false });
+    } else if (key.indexOf("gallerywork#") === 0) {
+      var workN = parseInt(key.slice(12), 10);
+      p = openGalleryWork(workN).then(function () { return makeGalleryWorkSource(workN); });
+    } else if (key === "gallerycam") {
+      p = openGalleryCamera().then(makeGalleryCamSource);
+    } else if (key === "galleryview") {
+      p = openGalleryView().then(makeGalleryViewSource);
+    } else if (key === "youtube") {
+      if (window.LandBuoyYouTube && window.LandBuoyYouTube.open) window.LandBuoyYouTube.open();
+      p = acquireTabCapture().then(function (tab) {
+        return makeYouTubeSource(tab.video);
+      });
     } else if (key.indexOf("pagegrab#") === 0) {
       // no permission needed: the frame's contents are redrawn from the page's own elements.
       // Each channel has its own page grab (and its own frame), keyed "pagegrab#1" / "pagegrab#2".
@@ -1537,8 +1839,11 @@
     if (s.users > 0) return;
     delete sources[key];
     if (G && s.tex) G.gl.deleteTexture(s.tex);
+    if (s.tabShare) releaseTabCapture();
+    if (key === "gallerycam" && window.LandBuoyGalleryShot) window.LandBuoyGalleryShot.setActive(false);
+    if (key === "galleryview" && window.LandBuoyGalleryView) window.LandBuoyGalleryView.setActive(false);
     if (s.stream) s.stream.getTracks().forEach(function (t) { t.stop(); });
-    if (s.hidden && s.video.parentNode) {
+    if (s.hidden && s.video && s.video.parentNode) {
       s.video.srcObject = null;
       s.video.parentNode.removeChild(s.video);
     }
@@ -1548,7 +1853,7 @@
   function setChannelSource(n, key, quiet) {
     var c = chan[n];
     var token = ++c.token;
-    var skey = key === "pagegrab" ? "pagegrab#" + n : key; // the page grab is one source per channel
+    var skey = key === "pagegrab" ? "pagegrab#" + n : key === "sandinloop" ? "sandinloop#" + n : key === "gallerywork" ? "gallerywork#" + n : key; // page grab, Sandin loop and a held gallery piece are one source per channel
     if (c.src) {
       release(c.key);
       c.src = null;
@@ -1573,6 +1878,7 @@
         S["ch" + n + ".flip"].v = key === "cam-user" ? 1 : 0;
         refreshUI();
         updateGrabFrame();
+        syncSourceSelects();
         setStatus("");
       },
       function (err) {
@@ -1587,7 +1893,7 @@
   }
 
   function dropSourceEverywhere(key) {
-    for (var n = 1; n <= 2; n++) {
+    for (var n = 1; n <= 3; n++) {
       if (chan[n].key === key || chan[n].want === key) {
         // the source ended on its own (the user stopped sharing)
         var c = chan[n];
@@ -1607,6 +1913,12 @@
     if (key === "cam-env") return "rear camera";
     if (key === "screen") return "screen grab";
     if (key === "pagegrab") return "page grab";
+    if (key === "sandin") return "Sandin monitor";
+    if (key === "sandinloop" || key.indexOf("sandinloop#") === 0) return "Sandin loop";
+    if (key === "youtube") return "YouTube monitor";
+    if (key === "gallerycam") return "gallery camera";
+    if (key === "galleryview") return "first person camera";
+    if (key === "gallerywork" || key.indexOf("gallerywork#") === 0) return "gallery piece";
     return key;
   }
 
@@ -1627,8 +1939,8 @@
   // ---------------------------------------------------------------------
   // Screen grab frame: a transparent window whose interior is captured
   // ---------------------------------------------------------------------
-  var $frames = [null, null, null]; // one grab frame per channel
-  var grabInputs = [null, null, null];
+  var $frames = [null, null, null, null]; // one grab frame per channel
+  var grabInputs = [null, null, null, null];
   function buildGrabFrame(n) {
     if ($frames[n]) return;
     var grab = grabs[n];
@@ -1656,8 +1968,10 @@
       return function (e) {
         drag = { mode: mode, sx: e.clientX, sy: e.clientY, x: grab.x, y: grab.y, w: grab.w, h: grab.h };
         $frame.addClass("is-dragging");
-        $frame.css("zIndex", 9002); // the frame being used sits on top of the other one
-        if ($frames[3 - n]) $frames[3 - n].css("zIndex", 9001);
+        $frame.css("zIndex", 9002); // the frame being used sits on top of the others
+        [1, 2, 3].forEach(function (m) {
+          if (m !== n && $frames[m]) $frames[m].css("zIndex", 9001);
+        });
         e.preventDefault();
         e.stopPropagation();
       };
@@ -1713,18 +2027,40 @@
     }
   }
   function hideGrabFrames() {
-    [1, 2].forEach(function (n) { if ($frames[n]) $frames[n].hide(); });
+    [1, 2, 3].forEach(function (n) { if ($frames[n]) $frames[n].hide(); });
   }
   function usesGrab(n) {
     return chan[n].want === "screen" || chan[n].want === "pagegrab";
   }
   function updateGrabFrame() {
-    [1, 2].forEach(function (n) {
+    [1, 2, 3].forEach(function (n) {
       var using = usesGrab(n);
       if ($frames[n] || using) showGrabFrame(n, using);
       if ($app) $app.find('.waaavesApp__grabRow[data-ch="' + n + '"]').toggle(using);
     });
-    if ($app) $app.find(".waaavesApp__grabNote").toggle(usesGrab(1) || usesGrab(2));
+    if ($app) $app.find(".waaavesApp__grabNote").toggle(usesGrab(1) || usesGrab(2) || usesGrab(3));
+    syncGalleryCamUI();
+  }
+
+  var galleryCamUI = null;
+  var galleryCamDrag = "";
+  function usesGalleryCam() {
+    return chan[1].want === "gallerycam" || chan[2].want === "gallerycam" || chan[3].want === "gallerycam";
+  }
+  function syncGalleryCamUI() {
+    if (!galleryCamUI) return;
+    var using = usesGalleryCam();
+    galleryCamUI.box.style.display = using ? "" : "none";
+    if (!using || !window.LandBuoyGalleryShot) return;
+    var pose = window.LandBuoyGalleryShot.pose();
+    Object.keys(galleryCamUI.inputs).forEach(function (id) {
+      if (galleryCamDrag === id) return;
+      var input = galleryCamUI.inputs[id];
+      var value = pose[id];
+      if (document.activeElement === input) return;
+      input.value = String(value);
+      galleryCamUI.outs[id].textContent = fmt(value, id === "fov" ? 1 : 0.01);
+    });
   }
 
   // ---------------------------------------------------------------------
@@ -1885,8 +2221,14 @@
     sel.appendChild(none);
     group("Cameras", [
       ["cam-user", "Front camera / laptop webcam"],
-      ["cam-env", "Rear camera (phones)"]
+      ["cam-env", "Rear camera (phones)"],
+      ["gallerycam", "3D gallery camera"],
+      ["galleryview", "First person camera"]
     ]);
+    var monitors = [["gallerywork", "Held gallery piece"], ["sandin", "Sandin monitor"], ["sandinloop", "Sandin loop"]];
+    // YouTube is a cross-origin player, so its picture can only be read from a tab capture
+    if (HAS_DISPLAY_CAPTURE) monitors.push(["youtube", "YouTube monitor (asks to capture this tab)"]);
+    group("Monitors", monitors);
     // phone browsers (Chrome for Android, iOS) have no screen capture at all, so only the page grab is offered
     var pageItems = [["pagegrab", "Page grab window (no permission: videos, images, boxes)"]];
     if (HAS_DISPLAY_CAPTURE) pageItems.push(["screen", "Screen grab window (asks permission: captures everything in this tab)"]);
@@ -2166,7 +2508,7 @@
     panel.appendChild(tabs);
     panel.appendChild(body);
     var pages = {};
-    var names = ["Input", "CH1", "CH2", "FB0", "FB1", "FB2", "FB3", "Global"];
+    var names = ["Input", "CH1", "CH2", "CH3", "FB1", "FB2", "FB3", "GFB", "Global"];
     var tabEls = {};
     function show(name) {
       names.forEach(function (n) {
@@ -2187,7 +2529,7 @@
 
     // Input page
     var inp = pages.Input;
-    [1, 2].forEach(function (n) {
+    [1, 2, 3].forEach(function (n) {
       var r = el("div", "wp");
       var m = el("div", "wp__main");
       m.appendChild(el("label", "wp__label", "Channel " + n));
@@ -2238,17 +2580,67 @@
       "div",
       "wp__note waaavesApp__grabNote",
       HAS_DISPLAY_CAPTURE
-        ? "Grab frames: drag a dashed frame by its label and resize it from the corner handle. Whatever is inside it, including other modals dragged through it, becomes that channel's picture, so two channels can watch two different parts of the page. The page grab redraws playing videos, gifs and images, modal boxes and their titles without asking permission; the screen grab captures everything, text and embedded players included, but the browser asks first (once, shared by both channels)."
-        : "Grab frames: drag a dashed frame by its label and resize it from the corner handle. Whatever is inside it, including other modals dragged through it, becomes that channel's picture, so two channels can watch two different parts of the page. The page grab redraws playing videos, gifs and images, modal boxes and their titles (it cannot draw text or embedded players, and this browser has no real screen capture)."
+        ? "Grab frames: drag a dashed frame by its label and resize it from the corner handle. Whatever is inside it, including other modals dragged through it, becomes that channel's picture, so the three channels can watch different parts of the page. The page grab redraws playing videos, gifs and images, modal boxes and their titles without asking permission; the screen grab captures everything, text and embedded players included, but the browser asks first (once, shared by the channels)."
+        : "Grab frames: drag a dashed frame by its label and resize it from the corner handle. Whatever is inside it, including other modals dragged through it, becomes that channel's picture, so the three channels can watch different parts of the page. The page grab redraws playing videos, gifs and images, modal boxes and their titles (it cannot draw text or embedded players, and this browser has no real screen capture)."
     );
     grabNote.style.display = "none";
     inp.appendChild(grabNote);
+    var galleryBox = el("div", "waaavesApp__galleryCam");
+    galleryBox.style.display = "none";
+    galleryBox.appendChild(el("div", "wp__group", "Gallery camera"));
+    var galleryInputs = {};
+    var galleryOuts = {};
+    [
+      ["x", "x position", -28, 28, 0.01],
+      ["y", "height", 0.2, 6.5, 0.01],
+      ["z", "z position", -28, 28, 0.01],
+      ["yaw", "turn", -Math.PI, Math.PI, 0.01],
+      ["pitch", "tilt", -1.25, 1.25, 0.01],
+      ["fov", "field of view", 28, 100, 1]
+    ].forEach(function (spec) {
+      var row = el("div", "wp");
+      var main = el("div", "wp__main");
+      main.appendChild(el("label", "wp__label", spec[1]));
+      var out = el("span", "wp__val", "0");
+      var rng = makeRange(spec[2], spec[3], spec[4], 0, function (v) {
+        if (!window.LandBuoyGalleryShot) return;
+        var next = {};
+        next[spec[0]] = v;
+        window.LandBuoyGalleryShot.setPose(next);
+        out.textContent = fmt(v, spec[4]);
+      });
+      rng.addEventListener("pointerdown", function () { galleryCamDrag = spec[0]; });
+      rng.addEventListener("pointerup", function () { galleryCamDrag = ""; });
+      rng.addEventListener("pointercancel", function () { galleryCamDrag = ""; });
+      main.appendChild(rng);
+      main.appendChild(out);
+      row.appendChild(main);
+      galleryBox.appendChild(row);
+      galleryInputs[spec[0]] = rng;
+      galleryOuts[spec[0]] = out;
+    });
+    var placeBtn = el("button", "waaavesApp__btn", "Place at current view");
+    placeBtn.type = "button";
+    placeBtn.addEventListener("click", function () {
+      if (window.LandBuoyGalleryShot) window.LandBuoyGalleryShot.placeAtView();
+      syncGalleryCamUI();
+    });
+    galleryBox.appendChild(placeBtn);
+    galleryBox.appendChild(el(
+      "div",
+      "wp__note",
+      "The gallery camera is a second viewpoint in the 3D gallery. Walk to a spot and place it there, or set its position and aim here. A small camera body marks where it stands."
+    ));
+    inp.appendChild(galleryBox);
+    galleryCamUI = { box: galleryBox, inputs: galleryInputs, outs: galleryOuts };
     var hint = el(
       "div",
       "wp__note",
-      "Cameras need https:// or localhost. Drag the page's own video modals through a grab frame to feed them in."
+      "Cameras need https:// or localhost. The gallery camera opens the 3D gallery and sends that viewpoint in. The first person camera sends the walking view, with the hands if they are on and without the page text or icons. A piece taken off the gallery wall can be sent in with the Gallery piece widget. Sandin feeds its monitor straight in. YouTube asks to capture this tab, then follows the monitor or the gallery wall. Drag the page's own video modals through a grab frame to feed them in."
     );
     inp.appendChild(hint);
+    if (window.LandBuoySandinLoop && window.LandBuoySandinLoop.mount) window.LandBuoySandinLoop.mount(inp);
+    if (window.LandBuoyGalleryWorkInput && window.LandBuoyGalleryWorkInput.mount) window.LandBuoyGalleryWorkInput.mount(inp);
     var camRow = el("div", "wp");
     var camMain = el("div", "wp__main");
     camMain.appendChild(el("label", "wp__label", "Camera device"));
@@ -2321,25 +2713,27 @@
       lrow.appendChild(lm);
       inp.appendChild(lrow);
     }
-    // channel pages
-    [1, 2].forEach(function (n) {
+    // channel pages: picture, then that channel's key, then its dedicated feedback tab
+    [1, 2, 3].forEach(function (n) {
       var pg = pages["CH" + n];
       var h = el("div", "wp__group", "Channel " + n + " picture");
       pg.appendChild(h);
       CH_PARAMS.forEach(function (p) { pg.appendChild(paramRow("ch" + n + "." + p.id)); });
-      if (n === 2) {
-        pg.appendChild(el("div", "wp__group", "Channel 2 mix over channel 1"));
-        mixKeyParams(false).forEach(function (p) { pg.appendChild(paramRow("ch2." + p.id)); });
-      }
+      pg.appendChild(el("div", "wp__group", "Channel " + n + " key"));
+      mixKeyParams(false).forEach(function (p) { pg.appendChild(paramRow("ch" + n + "." + p.id)); });
     });
-    // feedback pages
-    for (var f = 0; f < 4; f++) {
-      var pg = pages["FB" + f];
+    // dedicated channel feedback, then the global feedback channel
+    [["FB1", "fb1", "k1", "Final key — lets channel 2 come through"], ["FB2", "fb2", "k2", "Final key — lets channel 3 come through"], ["FB3", "fb3"], ["GFB", "gfb"]].forEach(function (pair) {
+      var pg = pages[pair[0]];
       STAGE_GROUPS.forEach(function (g) {
         pg.appendChild(el("div", "wp__group", g.name));
-        g.params.forEach(function (p) { pg.appendChild(paramRow("fb" + f + "." + p.id)); });
+        g.params.forEach(function (p) { pg.appendChild(paramRow(pair[1] + "." + p.id)); });
       });
-    }
+      if (pair[2]) {
+        pg.appendChild(el("div", "wp__group", pair[3]));
+        mixKeyParams(false).forEach(function (p) { pg.appendChild(paramRow(pair[2] + "." + p.id)); });
+      }
+    });
     GLOBAL_PARAMS.forEach(function (p) { pages.Global.appendChild(paramRow("g." + p.id)); });
     show("Input");
     refreshUI();
@@ -2387,7 +2781,7 @@
     $host.append(G.canvas);
     lastFrame = 0;
     G.raf = requestAnimationFrame(loop);
-    [1, 2].forEach(function (n) {
+    [1, 2, 3].forEach(function (n) {
       if (chan[n].want && chan[n].want !== "none") setChannelSource(n, chan[n].want);
     });
     updateGrabFrame();
@@ -2395,7 +2789,7 @@
   }
 
   function stopEngine() {
-    for (var n = 1; n <= 2; n++) {
+    for (var n = 1; n <= 3; n++) {
       var c = chan[n];
       c.token++;
       if (c.src) release(c.key);
@@ -2757,6 +3151,18 @@
     start: startEngine,
     stop: stopEngine,
     isRunning: function () { return !!G; },
+    setChannel: function (n, key) {
+      if (!G || n < 1 || n > 3) return Promise.resolve();
+      return setChannelSource(n, key);
+    },
+    replaceSourceVideo: function (key, video) {
+      var s = sources[key];
+      if (!s || !video) return;
+      s.video = video;
+      s.lastT = -1;
+      s.w = 0;
+      s.h = 0;
+    },
     togglePause: function () {
       paused = !paused;
       return paused;

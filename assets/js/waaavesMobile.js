@@ -12,7 +12,7 @@
 //   |  frames over it           |
 //   +---------------------------+
 //   | Controls  v               |   control sheet, fixed to the bottom; tap the handle to fold it away
-//   | Input CH1 CH2 FB0 ...     |
+//   | Input CH1 CH2 CH3 FB1 ... |
 //   | sliders                   |
 //   +---------------------------+
 //

@@ -232,3 +232,13 @@ body.gallery3dOpen .button--galleryHands {
   height: 100%;
   object-fit: contain;
 }
+
+.modalContainer--galleryWork .ui-resizable-handle {
+  position: absolute;
+  z-index: 10;
+  touch-action: none;
+}
+
+.modalContainer--galleryWork .ui-resizable-se {
+  background: linear-gradient(135deg, transparent 50%, var(--grip, var(--morph-start, #ff6347)) 50%);
+}

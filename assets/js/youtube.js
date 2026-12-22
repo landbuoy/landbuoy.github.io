@@ -17,8 +17,45 @@ $(document).ready(function () {
     { name: "jazz", id: "PLwmc0XKbzUp7fxV1BFzLfyxuNuWZeeZwH" },
     { name: "techno", id: "PLepkgRh0jSxS2KjnmKRvHOq3P5BkxjhV_" },
     { name: "soul", id: "PL8Lpw39GxwbMmEubwes0T21sqGFyaN7JN" },
-    { name: "dub", id: "PL6979A4BC1209DEA6" }
+    { name: "dub", id: "PL6979A4BC1209DEA6" },
+    // This playlist ID will not cue in the embed player, so the monitor plays its video IDs.
+    { name: "vintage jazz", id: "PLBC7A264D0F452688", ids: [
+      "28_wHq8MsjU", "wFcfIoyOaxQ", "CKCJHzWi7Ho", "Zbw2D-ijyU0", "jFAy_B0S6HY", "ltUzHJJ3aAo", "L90l-h83J3U", "hT5HpK0eWW4",
+      "rh0SUx6qWOM", "P5QFR4whDdo", "gsBJcSLIu5k", "znLbdRFhg4w", "v0qGuzNNdto", "fdWLrE9RHs8", "qMwUuS4CFT8", "mpO5xIltlyU",
+      "FDdBle70TNQ", "o6jwvS0mHwo", "QATIHWbN-sM", "nd3VfziMPg8", "Uz89i2Bgx_0", "EfGZB78R7uw", "8bDKvDJdMhM", "SrCDhPMQuAg",
+      "ggJCrl9oEgQ", "BkY6See4Wc4", "GYr6xCM0PDU", "NG-PxWr3Y_k", "PfLs-jREjpk", "v4W92tIXhZQ", "dS3lhuDG8q4", "Vb-gev_qYrA",
+      "kzNM3As_-OQ", "_vvFUcCif4A", "C8pn7B2Twqo", "LWwoAGYrFIk", "bq3vcVc9pFo", "_6LypwNLL9E", "bJGtULOu2vk", "WUX7_i9hDNM",
+      "Sz_AHWxG5w0", "iCiCgI0D8BY", "VPnk26r-V0s", "XtYoRYkdi_E", "kFlpq9SyL0I", "MWZQCf2zgeA", "h7nbIRvcXJk", "ssKD2kacjhs",
+      "Gv5QZDS95co", "YKfhIHslPWU", "IAzmcjeJOQs", "z1sAsij3sVE", "bX6ADIJ4Njw", "7-hHwFXZgx0", "6LoGUErBAdQ", "YX2itqsGMtk",
+      "7HX84TjK-04", "uyjW8FTGxbI", "ogwDtbzO0I8", "aCUnmDunPmA", "QzcpUdBw7gs", "owgTKoG7qeA", "BZfazXNIfW8", "oeI7jASaIDY",
+      "w9V3Jaivz5o", "zxmIXHQDRrE", "5B4E3KUedcw", "j_WbQYdQty0", "ONDr4zau53c", "EYRWMrkT3Pg", "vXCr6IhhveQ", "5FhPzbdY_iE",
+      "czJk8IixNZo", "PmpaP_MkY8c", "tB0OnSTJR2o", "X-qwTwy7XgQ", "D3P1l9gM2AU", "VLWL2EZaF98", "uo11LQGu3X8", "oW7YYt0F-K4",
+      "P_a7wJZAxH8", "LoQTNBrPhxs", "TrWVLScvVZ0", "-DIKtM77pX4", "TdElfEyk2OA", "GE7k9D5I5a0", "G4Ac8-cBg8Y", "WDhsQx-8xlY",
+      "2B4W39DHJHY", "Cd3SOf37-H8", "KfewwECJ5Hw", "DovmbkEvDXE", "4JFHrzjBKu0", "ig9rs5-hMeY", "5XLxIywJypM", "jmJlPs3SJho",
+      "Z6q5TY0v9rY", "Sf7_jS3ca9U", "K51s5KBDZ9Y", "8Xo47zs7cLE", "_Imabeq-JP8", "XE1D8S7qjho", "9D143W4fzTE", "bdigsamDpO4",
+      "9mv_tT7VqaA", "-_Y0cJ-aEbY", "L8G7_uDS484", "55CzEmQqZ88", "N5bSc5LKjEA", "90tFMhwNsNY", "fOY5JXN37r4", "BX4LiPwOTP8",
+      "j5kzjvQOGbE", "F0qx5x4Itls", "K-Grd9iAZ60", "kmcafP9wU48", "vVmJ2iwdOZg", "R7SxoK7MCZ4", "CQHXp63uTys", "_bgZXo3ZpoY",
+      "r9GxhyxV8DI", "XW135A6KYwI", "efL7faAuvII", "7atwjmPcxng", "lrPBcxVlCP4", "aY-hwkZXu9Y", "kMOA6yIRdDY", "fv_5QHtpHsc",
+      "Z0DB_zpLDlQ", "OlTDTnUyD3Q", "wFrrwPKYpbM", "CKNSWDaIfVQ", "ZxP0cf1bpTM", "R-O5U4uuPF8", "E1tO0XyiWLw", "pFFQ_aL_C-o",
+      "v_h43PGSfqw", "9G5BuumJ5xA", "fZz1-cDXRnY", "UxYlGJBD1w4", "QXZiMLmf6KY", "fHZH_J-0gw8", "ctmVEcccVd8", "84gOsjTac_U"
+    ] }
   ];
+
+  function chosenList() {
+    return chosen.ids && chosen.ids.length ? chosen.ids : chosen.id;
+  }
+
+  function cueChosen(index) {
+    if (!player) return;
+    var list = chosenList();
+    if (chosen.ids) {
+      if (typeof index === "number") player.loadPlaylist(list, index);
+      else player.cuePlaylist(list);
+      return;
+    }
+    if (typeof index === "number") player.loadPlaylist({ listType: "playlist", list: list, index: index });
+    else player.cuePlaylist({ listType: "playlist", list: list });
+  }
 
   var chosen = PLAYLISTS[(Math.random() * PLAYLISTS.length) | 0];
   var player = null;
@@ -545,9 +582,7 @@ $(document).ready(function () {
     try {
       if (typeof player.setShuffle === "function") player.setShuffle(true);
       if (typeof player.setLoop === "function") player.setLoop(true);
-      if (typeof player.cuePlaylist === "function") {
-        player.cuePlaylist({ listType: "playlist", list: chosen.id });
-      }
+      cueChosen();
     } catch (e) { /* ok */ }
     rememberPlaylist();
     if (modalOpen) startSession();
@@ -636,7 +671,7 @@ $(document).ready(function () {
     if (list.length) next = next % list.length;
     lastPlaylistIndex = next;
     try {
-      player.loadPlaylist({ listType: "playlist", list: chosen.id, index: next });
+      cueChosen(next);
     } catch (eLoad) {
       try {
         if (list.length) player.loadVideoById(list[next]);
@@ -675,20 +710,23 @@ $(document).ready(function () {
     var mount = document.createElement("div");
     mount.id = "yt-player-mount";
     host.appendChild(mount);
+    var playerVars = {
+      autoplay: 0,
+      controls: 1,
+      modestbranding: 1,
+      rel: 0,
+      fs: 0,
+      iv_load_policy: 3,
+      playsinline: 1
+    };
+    if (!chosen.ids) {
+      playerVars.listType = "playlist";
+      playerVars.list = chosen.id;
+    }
     player = new window.YT.Player("yt-player-mount", {
       height: "100%",
       width: "100%",
-      playerVars: {
-        listType: "playlist",
-        list: chosen.id,
-        autoplay: 0,
-        controls: 1,
-        modestbranding: 1,
-        rel: 0,
-        fs: 0,
-        iv_load_policy: 3,
-        playsinline: 1
-      },
+      playerVars: playerVars,
       events: {
         onReady: onPlayerReady,
         onStateChange: onPlayerStateChange,

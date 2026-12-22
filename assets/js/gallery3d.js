@@ -13,6 +13,10 @@
   var DOOR_W = 1.7;
   var DOOR_H = 2.45;
   var WALL_T = 0.16;
+  var WORK_MAX_W = 1.7;
+  var WORK_MAX_H = 1.45;
+  var WORK_SCALE_MIN = 0.45;
+  var WORK_SCALE_MAX = 2;
 
   // walls: 0 +X, 1 -X, 2 +Z, 3 -Z
   var OPP = [1, 0, 3, 2];
@@ -38,6 +42,13 @@
   var running = false;
   var controlsActive = true;
   var heldWork = null;
+  var shotOn = false;
+  var shotPlaced = false;
+  var shotCam = null;
+  var shotRenderer = null;
+  var shotCanvas = null;
+  var shotBody = null;
+  var shotPose = { x: 0, y: EYE, z: 2.4, yaw: 0, pitch: 0, fov: 62 };
 
   function rand() { return Math.random(); }
   function pick(arr) { return arr[(rand() * arr.length) | 0]; }
@@ -435,8 +446,15 @@
     }, undefined, function () {});
   }
 
+  function workHangScale(work) {
+    var s = work && work.hangScale;
+    if (typeof s !== "number" || !isFinite(s)) return 1;
+    return Math.max(WORK_SCALE_MIN, Math.min(WORK_SCALE_MAX, s));
+  }
+
   function hangWork(group, room, hang, work, bag, videos, sounds, hangIndex) {
-    var maxW = 1.7, maxH = 1.45;
+    var scale = workHangScale(work);
+    var maxW = WORK_MAX_W * scale, maxH = WORK_MAX_H * scale;
     var aspect = (work.w && work.h) ? work.w / work.h : 1;
     var ww = maxW, hh = ww / aspect;
     if (hh > maxH) { hh = maxH; ww = hh * aspect; }
@@ -534,7 +552,8 @@
   }
 
   function workSize(work) {
-    var maxW = 1.7, maxH = 1.45;
+    var scale = workHangScale(work);
+    var maxW = WORK_MAX_W * scale, maxH = WORK_MAX_H * scale;
     var aspect = (work && work.w && work.h) ? work.w / work.h : 1;
     var ww = maxW, hh = ww / aspect;
     if (hh > maxH) { hh = maxH; ww = hh * aspect; }
@@ -1061,6 +1080,9 @@
     });
     pos.x -= dx;
     pos.z -= dz;
+    shotPose.x -= dx;
+    shotPose.z -= dz;
+    applyShotPose();
   }
 
   function syncWindow() {
@@ -1421,18 +1443,79 @@
     return "0px 0px 32px " + (c ? c.c2 : "#ff6347");
   }
 
+  function heldBaseWidth(work, media, w, h) {
+    w = w || (media && (media.naturalWidth || media.videoWidth)) || (work && work.w) || 4;
+    h = h || (media && (media.naturalHeight || media.videoHeight)) || (work && work.h) || 3;
+    return Math.min(400, window.innerWidth * 0.92, (window.innerHeight * 0.78 * w) / h);
+  }
+
   function sizeWorkModal(modal, media, w, h) {
     if (!w || !h) return;
-    var width = Math.min(400, window.innerWidth * 0.9, (window.innerHeight * 0.8 * w) / h);
+    var scale = heldWork ? workHangScale(heldWork) : 1;
+    var base = heldBaseWidth(heldWork, media, w, h);
+    var width = Math.min(base * scale, window.innerWidth * 0.92, (window.innerHeight * 0.78 * w) / h);
+    modal._heldBase = base;
     modal.style.aspectRatio = w + " / " + h;
     modal.style.width = Math.round(width) + "px";
-    modal.style.height = "auto";
+    modal.style.height = Math.round(width * h / w) + "px";
     modal.style.minWidth = "0";
     modal.style.maxHeight = "none";
     if (media) {
       media.style.width = "100%";
       media.style.height = "100%";
     }
+  }
+
+  function applyHeldScaleFromModal(modal) {
+    if (!heldWork || !modal) return;
+    var base = modal._heldBase || 400;
+    var scale = (modal.offsetWidth || base) / base;
+    heldWork.hangScale = Math.max(WORK_SCALE_MIN, Math.min(WORK_SCALE_MAX, Math.round(scale * 100) / 100));
+  }
+
+  function disarmHeldResize(modal) {
+    if (!window.jQuery || !modal) return;
+    var $m = window.jQuery(modal);
+    if ($m.data("ui-resizable")) $m.resizable("destroy");
+  }
+
+  function armHeldResize(modal) {
+    if (!window.jQuery || !modal || !heldWork) return;
+    var $m = window.jQuery(modal);
+    disarmHeldResize(modal);
+    var media = modal.querySelector("img, video");
+    var w = (media && (media.naturalWidth || media.videoWidth)) || heldWork.w || 4;
+    var h = (media && (media.naturalHeight || media.videoHeight)) || heldWork.h || 3;
+    var base = modal._heldBase || heldBaseWidth(heldWork, media, w, h);
+    modal._heldBase = base;
+    var minW = Math.max(80, Math.round(base * WORK_SCALE_MIN));
+    var maxW = Math.round(Math.min(base * WORK_SCALE_MAX, window.innerWidth * 0.92, (window.innerHeight * 0.86 * w) / h));
+    $m.resizable({
+      handles: "n, e, s, w, ne, nw, se, sw",
+      aspectRatio: w / h,
+      minWidth: minW,
+      maxWidth: Math.max(minW, maxW),
+      minHeight: Math.round(minW * h / w),
+      maxHeight: Math.round(Math.max(minW, maxW) * h / w),
+      resize: function () { applyHeldScaleFromModal(modal); },
+      stop: function () { applyHeldScaleFromModal(modal); }
+    });
+    var colors = window.galleryColors;
+    if (colors) $m.find(".ui-resizable-handle").css("--grip", colors.c2);
+  }
+
+  function setHoldHint(on) {
+    var hint = document.getElementById("galleryHint");
+    if (!hint) return;
+    if (on) {
+      hint.hidden = false;
+      hint.textContent = touchNav
+        ? "drag an edge or corner to resize · tap a wall to hang the piece"
+        : "esc frees the mouse · drag an edge or corner to resize · click a wall to hang the piece";
+      return;
+    }
+    writeGalleryHintText();
+    if (hintDismissed) hint.hidden = true;
   }
 
   function workModal() {
@@ -1460,8 +1543,10 @@
     if (vid) {
       try { vid.pause(); } catch (e) {}
     }
+    disarmHeldResize(modal);
     modal.innerHTML = "";
     modal.style.display = "none";
+    setHoldHint(false);
   }
 
   function openWorkModal(work) {
@@ -1477,6 +1562,7 @@
       media.addEventListener("loadedmetadata", function () {
         sizeWorkModal(modal, media, media.videoWidth || (work && work.w), media.videoHeight || (work && work.h));
         centerHeldModal(modal);
+        armHeldResize(modal);
       });
       modal.appendChild(media);
       media.play().catch(function () {});
@@ -1487,6 +1573,7 @@
       media.addEventListener("load", function () {
         sizeWorkModal(modal, media, media.naturalWidth || (work && work.w), media.naturalHeight || (work && work.h));
         centerHeldModal(modal);
+        armHeldResize(modal);
       });
       modal.appendChild(media);
     }
@@ -1495,6 +1582,8 @@
     modal.style.boxShadow = workGlow();
     modal.style.display = "flex";
     modal.style.zIndex = "9999";
+    armHeldResize(modal);
+    setHoldHint(true);
   }
 
   function centerHeldModal(modal) {
@@ -1932,11 +2021,13 @@
     dropHung(hung);
     heldWork = work;
     openWorkModal(work);
+    notifyHeldWork();
     return true;
   }
 
   function placeHeld(spot) {
     if (!heldWork || !current || !spot) return false;
+    applyHeldScaleFromModal(document.getElementById("galleryWorkModal"));
     var place = findWallSpot(current, spot.wall, spot.along, spot.y, heldWork);
     if (!place) return false;
     var span = (spot.wall === 0 || spot.wall === 1) ? current.d : current.w;
@@ -1949,6 +2040,7 @@
       hangWork(current.group, current, hang, work, current.bag, current.videos, current.sounds, current.hangs.length - 1);
     }
     closeWorkModal();
+    notifyHeldWork();
     return true;
   }
 
@@ -1966,12 +2058,34 @@
         heldWork = null;
         room.works[k] = work;
         if (room.group) hangWork(room.group, room, room.hangs[k], work, room.bag, room.videos, room.sounds, k);
+        notifyHeldWork();
         return;
       }
     }
-    if (!current) return;
+    if (!current) {
+      notifyHeldWork();
+      return;
+    }
     for (var wall = 0; wall < 4; wall++) {
       if (placeHeld({ wall: wall, along: 0, y: 1.6 })) return;
+    }
+    notifyHeldWork();
+  }
+
+  function heldWorkInfo() {
+    if (!heldWork || !heldWork.src) return null;
+    return {
+      src: heldWork.src,
+      kind: heldWork.kind === "video" ? "video" : "image",
+      title: heldWork.title || "",
+      w: heldWork.w || 0,
+      h: heldWork.h || 0
+    };
+  }
+
+  function notifyHeldWork() {
+    if (typeof window.LandBuoyGalleryHeldWorkChanged === "function") {
+      window.LandBuoyGalleryHeldWorkChanged(heldWorkInfo());
     }
   }
 
@@ -2019,6 +2133,8 @@
     attachYoutubeHang();
     attachSandinHang();
     renderGallery();
+    renderShot();
+    renderView();
     projectYoutubeHang();
     requestAnimationFrame(tick);
   }
@@ -2059,6 +2175,7 @@
     if (handsRenderer) handsRenderer.domElement.hidden = true;
     restoreHeld();
     restoreHeldMonitor();
+    if (shotBody) shotBody.visible = false;
     closeWorkModal();
     if (document.pointerLockElement && renderer && document.pointerLockElement === renderer.domElement && document.exitPointerLock) {
       document.exitPointerLock();
@@ -2078,6 +2195,7 @@
       attachPlaygroundHang();
       attachYoutubeHang();
       attachSandinHang();
+      if (shotOn) setShotActive(true);
       requestAnimationFrame(tick);
       return;
     }
@@ -2196,6 +2314,190 @@
     tick();
   }
 
+  function clampShot(v, lo, hi) {
+    return Math.max(lo, Math.min(hi, v));
+  }
+
+  function applyShotPose() {
+    if (!shotCam) return;
+    shotCam.fov = shotPose.fov;
+    shotCam.aspect = 4 / 3;
+    shotCam.updateProjectionMatrix();
+    shotCam.position.set(shotPose.x, shotPose.y, shotPose.z);
+    shotCam.rotation.set(shotPose.pitch, shotPose.yaw, 0, "YXZ");
+    if (shotBody) {
+      shotBody.position.copy(shotCam.position);
+      shotBody.rotation.copy(shotCam.rotation);
+    }
+  }
+
+  function ensureShot() {
+    if (!scene || typeof THREE === "undefined") return;
+    if (!shotCam) {
+      shotCam = new THREE.PerspectiveCamera(shotPose.fov, 4 / 3, 0.08, 200);
+      shotCanvas = document.createElement("canvas");
+      shotRenderer = new THREE.WebGLRenderer({
+        canvas: shotCanvas,
+        antialias: false,
+        preserveDrawingBuffer: true
+      });
+      shotRenderer.setPixelRatio(1);
+      shotRenderer.setSize(640, 480, false);
+      shotRenderer.outputColorSpace = THREE.SRGBColorSpace;
+    }
+    if (!shotBody) {
+      shotBody = new THREE.Group();
+      var body = new THREE.Mesh(
+        new THREE.BoxGeometry(0.22, 0.16, 0.28),
+        new THREE.MeshBasicMaterial({ color: 0x111111 })
+      );
+      var lens = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.055, 0.07, 0.12, 12),
+        new THREE.MeshBasicMaterial({ color: 0xd8d8d8 })
+      );
+      lens.rotation.x = Math.PI / 2;
+      lens.position.z = -0.18;
+      shotBody.add(body);
+      shotBody.add(lens);
+      scene.add(shotBody);
+    }
+    applyShotPose();
+  }
+
+  function placeShotAtView() {
+    shotPose.x = pos.x;
+    shotPose.y = pos.y;
+    shotPose.z = pos.z;
+    shotPose.yaw = yaw;
+    shotPose.pitch = pitch;
+    shotPlaced = true;
+    applyShotPose();
+  }
+
+  function setShotPose(next) {
+    if (!next) return shotPose;
+    if (next.x != null) shotPose.x = clampShot(+next.x, -28, 28);
+    if (next.y != null) shotPose.y = clampShot(+next.y, 0.2, 6.5);
+    if (next.z != null) shotPose.z = clampShot(+next.z, -28, 28);
+    if (next.yaw != null) shotPose.yaw = +next.yaw;
+    if (next.pitch != null) shotPose.pitch = clampShot(+next.pitch, -1.25, 1.25);
+    if (next.fov != null) shotPose.fov = clampShot(+next.fov, 28, 100);
+    shotPlaced = true;
+    ensureShot();
+    applyShotPose();
+    if (shotOn) renderShot();
+    return shotPose;
+  }
+
+  function setShotActive(on) {
+    shotOn = !!on;
+    if (!shotOn) {
+      if (shotBody) shotBody.visible = false;
+      return;
+    }
+    if (!running) return;
+    ensureShot();
+    if (!shotPlaced) placeShotAtView();
+    if (shotBody) shotBody.visible = true;
+    renderShot();
+  }
+
+  function renderShot() {
+    if (!shotOn || !running || !scene || !shotRenderer || !shotCam) return;
+    applyShotPose();
+    if (shotBody) shotBody.visible = false;
+    shotRenderer.render(scene, shotCam);
+    if (shotBody) shotBody.visible = shotOn;
+  }
+
+  function shotOutputCanvas() {
+    if (shotOn && running) renderShot();
+    return shotCanvas;
+  }
+
+  var viewOn = false;
+  var viewCanvas = null;
+  var viewRenderer = null;
+
+  function ensureView() {
+    if (!scene || typeof THREE === "undefined") return;
+    if (!viewRenderer) {
+      viewCanvas = document.createElement("canvas");
+      viewRenderer = new THREE.WebGLRenderer({
+        canvas: viewCanvas,
+        antialias: false,
+        preserveDrawingBuffer: true
+      });
+      viewRenderer.setPixelRatio(1);
+      viewRenderer.outputColorSpace = THREE.SRGBColorSpace;
+    }
+    var aspect = camera && camera.aspect ? camera.aspect : 4 / 3;
+    var w = 640;
+    var h = Math.max(2, Math.round(w / aspect));
+    if (!viewCanvas.width || viewCanvas.width !== w || viewCanvas.height !== h) {
+      viewRenderer.setSize(w, h, false);
+    }
+  }
+
+  function renderView() {
+    if (!viewOn || !running || !scene || !camera) return;
+    ensureView();
+    if (!viewRenderer) return;
+    camera.layers.set(0);
+    viewRenderer.autoClear = true;
+    viewRenderer.render(scene, camera);
+    if (handsRoot && handsRoot.visible) {
+      lightHandsLayer();
+      var bg = scene.background;
+      scene.background = null;
+      viewRenderer.autoClear = false;
+      viewRenderer.clearDepth();
+      camera.layers.set(HANDS_LAYER);
+      viewRenderer.render(scene, camera);
+      scene.background = bg;
+      camera.layers.set(0);
+      viewRenderer.autoClear = true;
+    }
+  }
+
+  function setViewActive(on) {
+    viewOn = !!on;
+    if (viewOn && running) renderView();
+  }
+
+  function viewOutputCanvas() {
+    if (viewOn && running) renderView();
+    return viewCanvas;
+  }
+
+  window.LandBuoyGalleryShot = {
+    setActive: setShotActive,
+    setPose: setShotPose,
+    pose: function () {
+      return {
+        x: shotPose.x,
+        y: shotPose.y,
+        z: shotPose.z,
+        yaw: shotPose.yaw,
+        pitch: shotPose.pitch,
+        fov: shotPose.fov
+      };
+    },
+    placeAtView: function () {
+      if (!running) return shotPose;
+      ensureShot();
+      placeShotAtView();
+      if (shotOn) renderShot();
+      return shotPose;
+    },
+    outputCanvas: shotOutputCanvas
+  };
+
+  window.LandBuoyGalleryView = {
+    setActive: setViewActive,
+    outputCanvas: viewOutputCanvas
+  };
+
   window.LandBuoyGalleryStart = start;
   window.LandBuoyGalleryStop = stop;
   window.LandBuoyGalleryHangPlayground = hangPlayground;
@@ -2208,6 +2510,7 @@
   window.LandBuoyGalleryReleaseMonitor = releaseHeldMonitor;
   window.LandBuoyGallerySetHands = setHandsOn;
   window.LandBuoyGalleryToggleHands = toggleHands;
+  window.LandBuoyGalleryHeldWork = heldWorkInfo;
 
   if (document.body && document.body.classList.contains("gallery3dPage")) {
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);

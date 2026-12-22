@@ -1,4 +1,4 @@
-// Shared 7-slot pattern / state saves for Drums, Organ, Bass (localStorage-backed).
+// Shared 7-slot pattern / state saves for Drums, Organ, Bass, and Sandin (localStorage-backed).
 (function (global) {
   var SLOT_COUNT = 7;
 
@@ -46,7 +46,7 @@
     return n;
   }
 
-  // prefix: "dm" | "org" | "bs" — module button class prefix
+  // prefix: "dm" | "org" | "bs" | "sandin" — module button class prefix
   // Compact <details> dropdown; menu overlays so modules stay short when closed.
   function panelHtml(prefix) {
     var html = '<details class="lb-saves ' + prefix + '__saves">';

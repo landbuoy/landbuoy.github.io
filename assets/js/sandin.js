@@ -12,6 +12,8 @@ $(document).ready(function () {
   var MIXES = ["osc 0", "osc 1", "add", "multiply", "difference", "max"];
   var MODULE_ID = "sandin";
   var Clock = window.LandBuoyClock;
+  var Saves = window.LandBuoyPatternSaves;
+  var saveSlots = Saves ? Saves.load(MODULE_ID) : [];
   var STEPS_PER_BAR = 16;
   var MIN_BARS = 1;
   var MAX_BARS = 16;
@@ -24,19 +26,8 @@ $(document).ready(function () {
     "band2hue", "band2sat", "band2bright",
     "band3hue", "band3sat", "band3bright"
   ];
-  var LFO_COUNT = 3;
-  var LFO_WAVES = ["sin", "tri", "saw", "square"];
-  var LFO_KEYS = [];
   var PARAM_KEYS = VISUAL_KEYS.slice();
-  var PARAM_LABEL = {
-    shape0: "osc 0 shape", rate0: "osc 0 rate", freq0: "osc 0 freq", amp0: "osc 0 amp", angle0: "osc 0 angle", width0: "osc 0 width",
-    shape1: "osc 1 shape", rate1: "osc 1 rate", freq1: "osc 1 freq", amp1: "osc 1 amp", angle1: "osc 1 angle", width1: "osc 1 width",
-    mix: "mix", pm: "phase mod", rm: "ring mod", feedback: "feedback", zoom: "fb zoom", rotate: "fb rotate", fold: "fold",
-    band0hue: "band 1 hue", band0sat: "band 1 sat", band0bright: "band 1 bright",
-    band1hue: "band 2 hue", band1sat: "band 2 sat", band1bright: "band 2 bright",
-    band2hue: "band 3 hue", band2sat: "band 3 sat", band2bright: "band 3 bright",
-    band3hue: "band 4 hue", band3sat: "band 4 sat", band3bright: "band 4 bright"
-  };
+  var NOLFO = { shape0: 1, shape1: 1, mix: 1, fold: 1 };
   var PARAM_RANGE = {
     shape0: [0, 4, 1], shape1: [0, 4, 1], mix: [0, 5, 1],
     rate0: [-1, 1, 0.01], rate1: [-1, 1, 0.01],
@@ -50,20 +41,6 @@ $(document).ready(function () {
     band0sat: [0, 1, 0.01], band1sat: [0, 1, 0.01], band2sat: [0, 1, 0.01], band3sat: [0, 1, 0.01],
     band0bright: [0, 1.4, 0.01], band1bright: [0, 1.4, 0.01], band2bright: [0, 1.4, 0.01], band3bright: [0, 1.4, 0.01]
   };
-  (function initLfoKeys() {
-    for (var i = 1; i <= LFO_COUNT; i++) {
-      ["Dest", "Rate", "Depth", "Wave", "Free"].forEach(function (part) {
-        var key = "lfo" + i + part;
-        LFO_KEYS.push(key);
-        PARAM_KEYS.push(key);
-      });
-      PARAM_RANGE["lfo" + i + "Dest"] = [0, VISUAL_KEYS.length, 1];
-      PARAM_RANGE["lfo" + i + "Rate"] = [0, 1, 0.01];
-      PARAM_RANGE["lfo" + i + "Depth"] = [0, 1, 0.01];
-      PARAM_RANGE["lfo" + i + "Wave"] = [0, 3, 1];
-      PARAM_RANGE["lfo" + i + "Free"] = [0, 1, 1];
-    }
-  })();
 
   var state = {
     shape0: 3,
@@ -90,13 +67,10 @@ $(document).ready(function () {
       { hue: 0.12, sat: 0.95, bright: 0.45 },
       { hue: 0.48, sat: 0.9, bright: 0.75 },
       { hue: 0.78, sat: 0.85, bright: 1.0 }
-    ],
-    lfo1Dest: 0, lfo1Rate: 0.22, lfo1Depth: 0, lfo1Wave: 0, lfo1Free: 1,
-    lfo2Dest: 0, lfo2Rate: 0.16, lfo2Depth: 0, lfo2Wave: 1, lfo2Free: 1,
-    lfo3Dest: 0, lfo3Rate: 0.31, lfo3Depth: 0, lfo3Wave: 0, lfo3Free: 1
+    ]
   };
   var patch = JSON.parse(JSON.stringify(state));
-  var lfoTrig = [-1, -1, -1];
+  var lastLfoT = 0;
   var bars = 1;
   var page = 0;
   var bpm = Clock ? Clock.bpm : 100;
@@ -363,6 +337,7 @@ $(document).ready(function () {
   function tick() {
     if (!running) return;
     if (!paused) {
+      stepLfos();
       refreshModulated();
       phase0 += state.rate0 * 0.18;
       phase1 += state.rate1 * 0.18;
@@ -383,14 +358,62 @@ $(document).ready(function () {
     raf = 0;
   }
 
+  function nolfo(key) {
+    return !!NOLFO[key];
+  }
+
+  function ensureLfo(key) {
+    if (!patch.lfo) patch.lfo = {};
+    if (!patch.lfo[key]) patch.lfo[key] = { a: 0, r: 0, th: 0 };
+    return patch.lfo[key];
+  }
+
+  function resetLfos() {
+    patch.lfo = {};
+    VISUAL_KEYS.forEach(function (key) {
+      if (!nolfo(key)) patch.lfo[key] = { a: 0, r: 0, th: 0 };
+    });
+  }
+
+  function copyLfos(src) {
+    resetLfos();
+    if (!src) return;
+    VISUAL_KEYS.forEach(function (key) {
+      if (nolfo(key) || !src[key]) return;
+      var a = Number(src[key].a);
+      var r = Number(src[key].r);
+      var range = PARAM_RANGE[key];
+      var span = (range[1] - range[0]) / 2;
+      patch.lfo[key].a = isNaN(a) ? 0 : Math.max(0, Math.min(span, a));
+      patch.lfo[key].r = isNaN(r) ? 0 : Math.max(0, Math.min(30, r));
+    });
+  }
+
   function slider(key, label, min, max, step, value, locked) {
-    return (
-      '<label class="sandin__row' + (locked ? " is-locked" : "") + '">' +
+    var html =
+      '<div class="sandin__param">' +
+      '<div class="sandin__row' + (locked ? " is-locked" : "") + '">' +
       "<span>" + label + "</span>" +
       '<input type="range" data-key="' + key + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + value + '">' +
-      '<span class="sandin__val" data-val="' + key + '">' + Number(value).toFixed(2) + "</span>" +
-      "</label>"
-    );
+      '<span class="sandin__val" data-val="' + key + '">' + Number(value).toFixed(2) + "</span>";
+    if (!nolfo(key)) {
+      var lfo = ensureLfo(key);
+      html += '<button type="button" class="sandin__tilde' + (lfo.a && lfo.r ? " is-on" : "") + '" data-lfo="' + key + '" title="LFO">~</button>';
+    }
+    html += "</div>";
+    if (!nolfo(key)) {
+      var l = ensureLfo(key);
+      var span = (max - min) / 2;
+      html += '<div class="sandin__extra" data-extra="' + key + '" hidden>' +
+        '<label class="sandin__sub"><span>lfo amp</span>' +
+        '<input type="range" data-lfo-amp="' + key + '" min="0" max="' + span + '" step="' + step + '" value="' + l.a + '">' +
+        '<span class="sandin__val" data-lfo-amp-val="' + key + '">' + Number(l.a).toFixed(2) + "</span></label>" +
+        '<label class="sandin__sub"><span>lfo rate</span>' +
+        '<input type="range" data-lfo-rate="' + key + '" min="0" max="30" step="0.1" value="' + l.r + '">' +
+        '<span class="sandin__val" data-lfo-rate-val="' + key + '">' + Number(l.r).toFixed(1) + "</span></label>" +
+        "</div>";
+    }
+    return html + "</div>";
   }
 
   function shapeSelect(key, value, locked) {
@@ -461,32 +484,15 @@ $(document).ready(function () {
       html += slider("band" + b + "bright", "band " + (b + 1) + " bright", 0, 1.4, 0.01, p.bands[b].bright, lockedKey("band" + b + "bright"));
     }
     html += "</div>";
-    html += '<div class="sandin__section"><h3>LFOs</h3>';
-    for (var li = 1; li <= LFO_COUNT; li++) {
-      var destKey = "lfo" + li + "Dest";
-      var waveKey = "lfo" + li + "Wave";
-      var freeKey = "lfo" + li + "Free";
-      html += '<label class="sandin__row' + (lockedKey(destKey) ? " is-locked" : "") + '"><span>lfo ' + li + '</span><select data-key="' + destKey + '">';
-      html += '<option value="0"' + ((p[destKey] | 0) === 0 ? " selected" : "") + ">off</option>";
-      for (var di = 0; di < VISUAL_KEYS.length; di++) {
-        html += '<option value="' + (di + 1) + '"' + ((p[destKey] | 0) === di + 1 ? " selected" : "") + ">" + PARAM_LABEL[VISUAL_KEYS[di]] + "</option>";
-      }
-      html += "</select></label>";
-      html += slider("lfo" + li + "Rate", "rate", 0, 1, 0.01, p["lfo" + li + "Rate"], lockedKey("lfo" + li + "Rate"));
-      html += slider("lfo" + li + "Depth", "depth", 0, 1, 0.01, p["lfo" + li + "Depth"], lockedKey("lfo" + li + "Depth"));
-      html += '<label class="sandin__row' + (lockedKey(waveKey) ? " is-locked" : "") + '"><span>wave</span><select data-key="' + waveKey + '">';
-      for (var wi = 0; wi < LFO_WAVES.length; wi++) {
-        html += '<option value="' + wi + '"' + ((p[waveKey] | 0) === wi ? " selected" : "") + ">" + LFO_WAVES[wi] + "</option>";
-      }
-      html += "</select></label>";
-      html += '<label class="sandin__row' + (lockedKey(freeKey) ? " is-locked" : "") + '"><span>mode</span><select data-key="' + freeKey + '">';
-      html += '<option value="1"' + ((p[freeKey] | 0) === 1 ? " selected" : "") + ">free</option>";
-      html += '<option value="0"' + ((p[freeKey] | 0) === 0 ? " selected" : "") + ">retrig</option>";
-      html += "</select></label>";
-    }
-    html += "</div>";
     var top = $root.parent().scrollTop();
+    var openLfo = {};
+    $root.find(".sandin__extra").each(function () {
+      if (!this.hidden) openLfo[this.getAttribute("data-extra")] = 1;
+    });
     $root.find(".sandin__params").html(html);
+    $root.find(".sandin__extra").each(function () {
+      if (openLfo[this.getAttribute("data-extra")]) this.hidden = false;
+    });
     $root.parent().scrollTop(top);
     syncButtons();
   }
@@ -552,6 +558,7 @@ $(document).ready(function () {
       '<button type="button" class="sandin__reset">Reset</button>' +
       '<button type="button" class="sandin__fold">Fold</button>' +
       '<button type="button" class="sandin__random" title="Randomize the output patch">Random</button>' +
+      (Saves ? Saves.panelHtml("sandin") : "") +
       "</div>";
     html += '<div class="sandin__seq">';
     html += '<button type="button" class="sandin__seqPlay">Play</button>';
@@ -579,6 +586,41 @@ $(document).ready(function () {
     renderGrid();
     updateEditLabels();
     syncClockUI();
+    if (Saves) Saves.syncSlotUI($root, "sandin", saveSlots);
+  }
+
+  function captureSandinState() {
+    return {
+      bars: bars,
+      pattern: Saves.clone(pattern),
+      locks: Saves.clone(locks),
+      patch: Saves.clone(patch)
+    };
+  }
+
+  function applySandinState(s) {
+    if (!s || !Saves) return;
+    bars = Math.max(MIN_BARS, Math.min(MAX_BARS, s.bars | 0)) || 1;
+    if (s.pattern) pattern = Saves.clone(s.pattern);
+    if (s.locks) locks = Saves.clone(s.locks);
+    while (pattern.length < MAX_BARS * STEPS_PER_BAR) pattern.push(false);
+    while (locks.length < MAX_BARS * STEPS_PER_BAR) locks.push(null);
+    if (s.patch) {
+      PARAM_KEYS.forEach(function (key) {
+        var v = getOn(s.patch, key);
+        if (v != null && !isNaN(v)) setOn(patch, key, v);
+      });
+      copyLfos(s.patch.lfo);
+    }
+    page = 0;
+    selectedStep = -1;
+    copyPatch(patch, state);
+    applyLive();
+    refreshPageUI();
+    renderParams();
+    renderGrid();
+    updateEditLabels();
+    syncButtons();
   }
 
   function totalSteps() { return bars * STEPS_PER_BAR; }
@@ -595,8 +637,7 @@ $(document).ready(function () {
       obj.bands[Number(key.charAt(4))][key.slice(5)] = value;
       return;
     }
-    if (key === "shape0" || key === "shape1" || key === "mix" || key === "fold" ||
-        /Dest$|Wave$|Free$/.test(key)) obj[key] = value | 0;
+    if (key === "shape0" || key === "shape1" || key === "mix" || key === "fold") obj[key] = value | 0;
     else obj[key] = value;
   }
 
@@ -633,47 +674,31 @@ $(document).ready(function () {
     return step >= 0 ? resolvedParams(step) : JSON.parse(JSON.stringify(patch));
   }
 
-  function lfoWave(wave, phase) {
-    var t = phase - Math.floor(phase);
-    if (wave === 1) return t < 0.5 ? t * 4 - 1 : 3 - t * 4;
-    if (wave === 2) return t * 2 - 1;
-    if (wave === 3) return t < 0.5 ? 1 : -1;
-    return Math.sin(phase * Math.PI * 2);
+  function stepLfos() {
+    var now = performance.now();
+    var dt = lastLfoT ? Math.min(0.1, (now - lastLfoT) / 1000) : 1 / 60;
+    lastLfoT = now;
+    VISUAL_KEYS.forEach(function (key) {
+      if (nolfo(key)) return;
+      var l = ensureLfo(key);
+      if (l.r) l.th += dt * 0.3 * l.r;
+    });
   }
 
-  function applyLfos(p, now) {
-    for (var i = 0; i < LFO_COUNT; i++) {
-      var n = i + 1;
-      var destIdx = p["lfo" + n + "Dest"] | 0;
-      if (destIdx <= 0 || destIdx > VISUAL_KEYS.length) continue;
-      var depth = p["lfo" + n + "Depth"] || 0;
-      if (depth <= 0) continue;
-      var free = (p["lfo" + n + "Free"] | 0) >= 1;
-      var hz = 0.04 + (p["lfo" + n + "Rate"] || 0) * 5.5;
-      var phase;
-      if (free || !seqPlaying) phase = now * hz;
-      else {
-        if (lfoTrig[i] < 0) continue;
-        phase = Math.max(0, now - lfoTrig[i]) * hz;
-      }
-      var key = VISUAL_KEYS[destIdx - 1];
+  function applyLfos(p) {
+    VISUAL_KEYS.forEach(function (key) {
+      if (nolfo(key)) return;
+      var l = patch.lfo && patch.lfo[key];
+      if (!l || !l.a) return;
       var range = PARAM_RANGE[key];
-      var next = getOn(p, key) + lfoWave(p["lfo" + n + "Wave"] | 0, phase) * depth * (range[1] - range[0]) * 0.5;
-      next = Math.max(range[0], Math.min(range[1], next));
-      if (range[2] === 1) next = Math.round(next);
-      else next = Math.round(next / range[2]) * range[2];
-      setOn(p, key, next);
-    }
-  }
-
-  function retriggerLfos() {
-    var now = performance.now() / 1000;
-    for (var i = 0; i < LFO_COUNT; i++) lfoTrig[i] = now;
+      var next = getOn(p, key) + l.a * Math.sin(l.th);
+      setOn(p, key, Math.max(range[0], Math.min(range[1], next)));
+    });
   }
 
   function refreshModulated() {
     var p = liveBase();
-    if (!paused) applyLfos(p, performance.now() / 1000);
+    applyLfos(p);
     copyPatch(p, state);
   }
 
@@ -717,14 +742,12 @@ $(document).ready(function () {
       { hue: 0.48, sat: 0.9, bright: 0.75 },
       { hue: 0.78, sat: 0.85, bright: 1.0 }
     ];
-    patch.lfo1Dest = 0; patch.lfo1Rate = 0.22; patch.lfo1Depth = 0; patch.lfo1Wave = 0; patch.lfo1Free = 1;
-    patch.lfo2Dest = 0; patch.lfo2Rate = 0.16; patch.lfo2Depth = 0; patch.lfo2Wave = 1; patch.lfo2Free = 1;
-    patch.lfo3Dest = 0; patch.lfo3Rate = 0.31; patch.lfo3Depth = 0; patch.lfo3Wave = 0; patch.lfo3Free = 1;
+    resetLfos();
     copyPatch(patch, state);
     paused = false;
     phase0 = 0;
     phase1 = 0;
-    retriggerLfos();
+    lastLfoT = 0;
   }
 
   function randRange(key) {
@@ -735,7 +758,7 @@ $(document).ready(function () {
   }
 
   function isStepped(key) {
-    return key.indexOf("shape") === 0 || key === "mix" || key === "fold" || /Dest$|Wave$|Free$/.test(key);
+    return key.indexOf("shape") === 0 || key === "mix" || key === "fold";
   }
 
   function randomizePatch() {
@@ -746,27 +769,7 @@ $(document).ready(function () {
       else if (key === "rotate") setOn(patch, key, Math.round((Math.random() * 0.24 - 0.12) * 200) / 200);
       else setOn(patch, key, isStepped(key) ? Math.round(randRange(key)) : randRange(key));
     });
-    var used = {};
-    for (var i = 1; i <= LFO_COUNT; i++) {
-      if (Math.random() < 0.62) {
-        var dest = 1 + Math.floor(Math.random() * VISUAL_KEYS.length);
-        var guard = 0;
-        while (used[dest] && guard < 8) {
-          dest = 1 + Math.floor(Math.random() * VISUAL_KEYS.length);
-          guard++;
-        }
-        used[dest] = 1;
-        setOn(patch, "lfo" + i + "Dest", dest);
-        setOn(patch, "lfo" + i + "Rate", Math.round((0.08 + Math.random() * 0.42) * 100) / 100);
-        setOn(patch, "lfo" + i + "Depth", Math.round((0.12 + Math.random() * 0.38) * 100) / 100);
-        setOn(patch, "lfo" + i + "Wave", Math.floor(Math.random() * 4));
-        setOn(patch, "lfo" + i + "Free", Math.random() < 0.55 ? 1 : 0);
-      } else {
-        setOn(patch, "lfo" + i + "Dest", 0);
-        setOn(patch, "lfo" + i + "Depth", 0);
-        setOn(patch, "lfo" + i + "Free", 1);
-      }
-    }
+    resetLfos();
   }
 
   function gradualLock(prev) {
@@ -1089,12 +1092,15 @@ $(document).ready(function () {
   }
 
   window.LandBuoySandin = {
+    open: open,
+    liveCanvas: function () { return canvas; },
     outputCanvas: function () { copyMirror(); return mirror; },
     showHeldMonitor: showHeldMonitor,
     hideHeldMonitor: function () { hideHeldMonitor(false); },
     parkControls: parkControls
   };
 
+  resetLfos();
   buildPanel();
 
   var $min = $('<button type="button" class="sandin__min" title="Minimize / restore">&#9662;</button>');
@@ -1119,6 +1125,26 @@ $(document).ready(function () {
   $root.on("input change", "input[type=range][data-key], select[data-key]", function () {
     setParam(this.getAttribute("data-key"), Number(this.value));
   });
+  $root.on("click", ".sandin__tilde", function (e) {
+    e.preventDefault();
+    var key = this.getAttribute("data-lfo");
+    var extra = $root.find('.sandin__extra[data-extra="' + key + '"]')[0];
+    if (extra) extra.hidden = !extra.hidden;
+  });
+  $root.on("input", "input[data-lfo-amp], input[data-lfo-rate]", function () {
+    var ampKey = this.getAttribute("data-lfo-amp");
+    var key = ampKey || this.getAttribute("data-lfo-rate");
+    var lfo = ensureLfo(key);
+    if (ampKey) {
+      lfo.a = Number(this.value);
+      $root.find('[data-lfo-amp-val="' + key + '"]').text(Number(lfo.a).toFixed(2));
+    } else {
+      lfo.r = Number(this.value);
+      $root.find('[data-lfo-rate-val="' + key + '"]').text(Number(lfo.r).toFixed(1));
+    }
+    $root.find('.sandin__tilde[data-lfo="' + key + '"]').toggleClass("is-on", !!(lfo.a && lfo.r));
+    applyLive();
+  });
 
   $root.on("click", ".sandin__pause", function () {
     paused = !paused;
@@ -1133,6 +1159,25 @@ $(document).ready(function () {
     applyDefaults();
     applyLive();
     renderParams();
+  });
+  $root.on("click", ".sandin__saveStore", function () {
+    if (!Saves) return;
+    var i = parseInt($(this).attr("data-slot"), 10);
+    saveSlots[i] = captureSandinState();
+    Saves.store(MODULE_ID, saveSlots);
+    Saves.syncSlotUI($root, "sandin", saveSlots);
+  });
+  $root.on("click", ".sandin__saveRecall", function () {
+    if (!Saves || $(this).prop("disabled")) return;
+    var i = parseInt($(this).attr("data-slot"), 10);
+    if (saveSlots[i]) applySandinState(saveSlots[i]);
+  });
+  $root.on("click", ".sandin__saveClear", function () {
+    if (!Saves || $(this).prop("disabled")) return;
+    var i = parseInt($(this).attr("data-slot"), 10);
+    saveSlots[i] = null;
+    Saves.store(MODULE_ID, saveSlots);
+    Saves.syncSlotUI($root, "sandin", saveSlots);
   });
   $root.on("click", ".sandin__random", function () {
     randomizePatch();
@@ -1249,8 +1294,6 @@ $(document).ready(function () {
     var n = totalSteps();
     var local = ((t.step % n) + n) % n;
     setPlayhead(local);
-    if (pattern[local] || locks[local] || !seqPlaying) retriggerLfos();
-    else retriggerLfos();
     refreshModulated();
     if (paused) draw();
     if (lockMode && selectedStep < 0) {
@@ -1266,8 +1309,6 @@ $(document).ready(function () {
       applyLive();
       renderParams();
       updateEditLabels();
-    } else {
-      retriggerLfos();
     }
     syncClockUI();
   }
